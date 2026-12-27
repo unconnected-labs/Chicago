@@ -28,6 +28,8 @@ struct Bite {
 };
 
 struct TicketSpot { int number = 0, prize = 0; };
+// what the whole ticket is worth: the first five are the winning numbers
+std::int64_t ticket_payout(const std::vector<TicketSpot>& list);
 
 bool raining(const std::vector<Spot>& spots, Vec3 at);
 const Spot* fish_spot(const std::vector<Spot>& spots, Vec3 at);

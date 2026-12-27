@@ -136,6 +136,67 @@ void Game::rolled(const Variant& answer) {
     }
 }
 
+bool Game::scratched_before(std::int64_t serial) const {
+    const Variant* spent = saves_.player().find("chicago_spent_tickets");
+    return spent && std::any_of(spent->items().begin(), spent->items().end(),
+                                [&](const Variant& s) { return s.as_int() == serial; });
+}
+
+// hands out serials to tickets without one, and takes back any already scratched
+void Game::sweep_tickets(bool say) {
+    Variant* inventory = saves_.player().find("inventory");
+    if (!inventory) return;
+    bool gone = false;
+    std::erase_if(inventory->items(), [&](Variant& entry) {
+        const Variant *id = entry.find("id"), *count = entry.find("count");
+        if (!id || id->as_string().rfind("scratch_off", 0) != 0) return false;
+        const std::int64_t had = count ? std::max<std::int64_t>(count->as_int(), 1) : 1;
+        Variant list = entry.find("serials") ? *entry.find("serials") : Variant::array();
+        while (std::int64_t(list.items().size()) < had)
+            list.items().emplace_back(std::int64_t((std::uint64_t(random_()) << 31) ^ random_()));
+        list.items().resize(std::size_t(had), Variant(std::int64_t(0)));
+        const std::size_t back = std::erase_if(list.items(), [&](const Variant& s) { return scratched_before(s.as_int()); });
+        const std::int64_t left = std::int64_t(list.items().size());
+        entry.set("serials", std::move(list));
+        if (!back) return false;
+        gone = true;
+        if (left == 0) {
+            if (const Variant* ref = entry.find("ref"); ref && ref->as_int() == held_ref_) held_ref_ = 0;
+            return true;
+        }
+        entry.set("count", Variant(left));
+        return false;
+    });
+    if (!gone) return;
+    if (say) notify("that scratch ticket was already used, it's gone");
+    saves_.quick_save();
+}
+
+// the next one off that stack, 0 if there isnt one
+std::int64_t Game::ticket_serial(std::int64_t ref) {
+    sweep_tickets(true);
+    if (const Variant* inventory = saves_.player().find("inventory"))
+        for (const Variant& entry : inventory->items())
+            if (const Variant* own = entry.find("ref"); own && own->as_int() == ref)
+                if (const Variant* list = entry.find("serials"); list && !list->items().empty())
+                    return list->items().back().as_int();
+    return 0;
+}
+
+// scratched, won or not: written down, the server told, and out of the bag
+void Game::retire_ticket() {
+    Variant* spent = saves_.player().find("chicago_spent_tickets");
+    if (!spent) {
+        saves_.player().set("chicago_spent_tickets", Variant::array());
+        spent = saves_.player().find("chicago_spent_tickets");
+    }
+    if (spent->items().size() >= 512) spent->items().erase(spent->items().begin());
+    spent->items().emplace_back(ticket_serial_);
+    if (remote()) session_.send_spent(ticket_serial_);
+    sweep_tickets(false);
+    saves_.quick_save();
+}
+
 void Game::step_ticket() {
     if (ticket_wait_ > 0 && --ticket_wait_ == 0) {
         // _scratch_off, once the window is shut
@@ -151,9 +212,8 @@ void Game::step_ticket() {
     for (const ScratchTicket::Event& e : ticket_->take()) {
         // used up as soon as it is read, not when the window is shut
         if (ticket_ref_ >= 0 && (e.kind == ScratchTicket::Event::Win || e.kind == ScratchTicket::Event::Lose)) {
-            remove_one(ticket_ref_);
+            retire_ticket();
             ticket_ref_ = -1;
-            saves_.quick_save();
         }
         if (e.kind == ScratchTicket::Event::Win) {
             const Variant* money = saves_.player().find("money");

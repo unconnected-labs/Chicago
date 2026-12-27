@@ -151,7 +151,7 @@ bool Ledger::take_grant(const Item& item) {
 
 bool Ledger::use(const std::string& id) {
     for (auto& [ref, item] : items_)
-        if (item.id == id && !item.used) return item.used = true;
+        if (item.id == id && item.opened < item.count) return ++item.opened > 0;
     return false;
 }
 
@@ -237,6 +237,7 @@ int Ledger::apply(const Variant& message, const GameData& game, const Prices& pr
                 const std::int64_t extra = item.count - found->second.count;
                 item.used = found->second.used;
                 item.swigs = std::max<std::int64_t>(found->second.swigs - std::max<std::int64_t>(-extra, 0), 0);
+                item.opened = std::max<std::int64_t>(found->second.opened - std::max<std::int64_t>(-extra, 0), 0);
                 found->second = item;  // back out of the aquarium or whatever
                 if (!trust && extra > 0) owed_.push_back({ref, extra});
             } else if (trust || take_grant(item)) {

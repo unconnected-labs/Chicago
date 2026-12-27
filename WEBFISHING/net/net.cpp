@@ -519,6 +519,10 @@ void Session::send_drink(std::int64_t ref) {
     if (mode_ == Mode::Joined) send(host_id_, V::dictionary({{"type", "drink"}, {"r", ref}}), true);
 }
 
+void Session::send_spent(std::int64_t serial) {
+    if (mode_ == Mode::Joined) send(host_id_, V::dictionary({{"type", "spent"}, {"n", serial}}), true);
+}
+
 void Session::send_star(int id) {
     if (mode_ == Mode::Joined) send(host_id_, V::dictionary({{"type", "star"}, {"i", std::int64_t(id)}}), true);
 }
@@ -910,6 +914,8 @@ void Session::from_client(std::uint64_t from, const std::string& type, const V& 
         if (referee_) referee_->respawn(from);
     } else if (type == "drink") {
         if (referee_) referee_->drink(from, message.find("r") ? message.find("r")->as_int() : 0);
+    } else if (type == "spent") {
+        if (referee_) referee_->spent(from, message.find("n") ? message.find("n")->as_int() : 0);
     } else if (type == "star") {
         if (referee_) referee_->star(from, message.find("i") ? int(message.find("i")->as_int()) : 0);
     } else if (type == "line") {

@@ -391,6 +391,7 @@ private:
     std::unique_ptr<Labeler> labeler_;
     std::unique_ptr<ScratchTicket> ticket_;
     std::int64_t ticket_ref_ = 0;
+    std::int64_t ticket_serial_ = 0;  // which one of the stack is out
     int ticket_wait_ = 0;
     bool ticket_won_ = false;
     // the metal detector: what this one has dug up, and its beeping
@@ -658,6 +659,11 @@ private:
     void dirt(Vec3 at);
     void quests(const char* event);  // counted, and told when one is done
     void step_ticket();
+    // every scratch ticket has its own serial, once its scratched it never comes back
+    bool scratched_before(std::int64_t serial) const;
+    void sweep_tickets(bool say);
+    std::int64_t ticket_serial(std::int64_t ref);
+    void retire_ticket();
     void close_ticket(bool won);
     // game_buddies.cpp
     static constexpr int kSpriteOwned = 26, kSpriteCaught = 27;

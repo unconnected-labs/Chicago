@@ -448,6 +448,7 @@ void Game::step() {
 
 void Game::tell_wallet() {
     wallet_wait_ = 60;
+    sweep_tickets(true);
     session_.send_wallet(saves_.player());
 }
 

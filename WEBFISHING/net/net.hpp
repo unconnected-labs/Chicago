@@ -127,6 +127,7 @@ public:
     void send_warp(const std::string& zone, const std::string& spawn, const Vec3* at = nullptr);
     void send_respawn();
     void send_drink(std::int64_t ref);  // client: drinking that one
+    void send_spent(std::int64_t serial);  // client: that scratch ticket is done with
     void send_star(int id);               // client: popped a challenge star
     void send_line(const Variant& line);  // client: where your bobber is
     void send_roll(const Variant& ask);   // client: roll smth for me

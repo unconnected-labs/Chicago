@@ -330,6 +330,13 @@ void Referee::threw(std::uint64_t id, int punches) {
     if (const auto found = players_.find(id); found != players_.end()) found->second.ledger.did("punch", punches);
 }
 
+void Referee::spent(std::uint64_t id, std::int64_t serial) {
+    const auto found = players_.find(id);
+    if (found == players_.end() || found->second.used_up.size() >= 4096) return;
+    found->second.used_up.insert(serial);
+    found->second.rolled.erase(serial);
+}
+
 void Referee::star(std::uint64_t id, int star) {
     const auto found = players_.find(id);
     if (found == players_.end()) return;
@@ -448,19 +455,27 @@ std::optional<Variant> Referee::roll(std::uint64_t id, const Variant& ask, const
             p.ledger.did("dig", 1);
         answer.set("id", Variant(loot));
     } else if (what == "ticket") {
-        const Variant* type = ask.find("t");
-        if (!take(p.tickets)) return std::nullopt;
-        Variant list = Variant::array();
-        const int which = type ? int(std::clamp<std::int64_t>(type->as_int(), 0, 2)) : 0;
-        std::int64_t most = 0;
-        for (const TicketSpot& s : roll_ticket(which, random_)) {
-            most += s.prize;
-            list.items().emplace_back(std::int64_t(s.number));
-            list.items().emplace_back(std::int64_t(s.prize));
+        const Variant *type = ask.find("t"), *number = ask.find("n");
+        const std::int64_t serial = number ? number->as_int() : 0;
+        if (!serial || p.used_up.count(serial)) return std::nullopt;
+        // one they walked away from comes out the same again
+        if (const auto had = p.rolled.find(serial); had != p.rolled.end()) {
+            answer.set("l", had->second);
+        } else {
+            if (p.rolled.size() >= 256 || !take(p.tickets)) return std::nullopt;
+            Variant list = Variant::array();
+            const int which = type ? int(std::clamp<std::int64_t>(type->as_int(), 0, 2)) : 0;
+            const std::vector<TicketSpot> spots = roll_ticket(which, random_);
+            const std::int64_t won = ticket_payout(spots);
+            for (const TicketSpot& s : spots) {
+                list.items().emplace_back(std::int64_t(s.number));
+                list.items().emplace_back(std::int64_t(s.prize));
+            }
+            p.ledger.grant_ticket(which == 0 ? "scratch_off" : which == 1 ? "scratch_off_2" : "scratch_off_3", won);
+            if (won > 0) p.ledger.did("scratch_win", 1);
+            p.rolled[serial] = list;
+            answer.set("l", std::move(list));
         }
-        p.ledger.grant_ticket(which == 0 ? "scratch_off" : which == 1 ? "scratch_off_2" : "scratch_off_3", most);
-        p.ledger.did("scratch_win", 10);  // a ticket can win on many numbers
-        answer.set("l", std::move(list));
     } else if (what == "chest") {
         if (!take(p.chests)) return std::nullopt;
         p.ledger.grant_chest("treasure_chest");

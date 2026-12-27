@@ -305,7 +305,7 @@ void Game::open_ringbox() {
 }
 
 void Game::open_ticket(std::int64_t ref, const std::string& id, const std::vector<TicketSpot>& list) {
-    if (id.rfind("scratch_off", 0) != 0 || ticket_->is_open()) return;
+    if (id.rfind("scratch_off", 0) != 0 || ticket_->is_open() || scratched_before(ticket_serial_)) return;
     ticket_ref_ = ref;
     ticket_->open(id == "scratch_off" ? 0 : id == "scratch_off_2" ? 1 : 2, list, random_);
     audio_.play(sounds_[sfxBackpackOpen], -6, Audio::kSfx);
@@ -346,10 +346,13 @@ void Game::use_tool(const std::string& id) {
         keys_.clear();
         primary_ = false;
         const int type = id == "scratch_off" ? 0 : id == "scratch_off_2" ? 1 : 2;
+        const std::int64_t serial = ticket_serial(held_ref_);
+        if (!serial) return;
+        ticket_serial_ = serial;
         if (!remote()) return open_ticket(held_ref_, id, roll_ticket(type, random_));
         ticket_asked_ = held_ref_;
         tell_wallet();
-        session_.send_roll(Variant::dictionary({{"k", "ticket"}, {"t", std::int64_t(type)}}));
+        session_.send_roll(Variant::dictionary({{"k", "ticket"}, {"t", std::int64_t(type)}, {"n", serial}}));
     } else if (id == "flashlight") {
         toggle_torch();
     } else if (id == "battery") {

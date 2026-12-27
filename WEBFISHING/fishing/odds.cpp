@@ -119,6 +119,17 @@ std::vector<TicketSpot> roll_ticket(int type, std::mt19937& random) {
     return out;
 }
 
+std::int64_t ticket_payout(const std::vector<TicketSpot>& list) {
+    std::int64_t out = 0;
+    for (std::size_t i = 5; i < list.size(); ++i)
+        for (std::size_t w = 0; w < 5; ++w)
+            if (list[i].number == list[w].number) {
+                out += list[i].prize;
+                break;
+            }
+    return out;
+}
+
 Variant pack_fish(const Catch& f) {
     return Variant::dictionary({{"id", f.id}, {"s", double(f.size)}, {"q", std::int64_t(f.quality)},
                                 {"d", double(f.difficulty)}, {"x", std::int64_t(f.xp)}, {"r", std::int64_t(f.rain)}});

@@ -278,7 +278,14 @@ int main() {
             return referee.roll(1, v, {Spot{SpotKind::Metal, at, 100, 0, 0}});
         };
         CHECK(ask("dig") && !ask("dig"));  // only once
-        CHECK(ask("ticket") && ask("ticket") && ask("ticket") && !ask("ticket"));
+        auto scratch = [&](std::int64_t serial) {
+            return referee.roll(1, Variant::dictionary({{"k", "ticket"}, {"t", std::int64_t(0)}, {"n", serial}}), {});
+        };
+        const auto first = scratch(1), again = scratch(1);
+        CHECK(first && again && first->encode() == again->encode());  // same ticket, same numbers
+        CHECK(scratch(2) && scratch(3) && !scratch(4));
+        referee.spent(1, 1);
+        CHECK(!scratch(1));  // used up is used up
         CHECK(!ask("money"));
         CHECK(!ask("cloud"));  // no rain lure bite, no cloud
         // no bucket down, no buddy catch
@@ -368,7 +375,7 @@ int main() {
     CHECK(pump([&] { return joined; }));
     CHECK(server.players().size() == 1);
     // a roll asked over the wire comes back
-    client.send_roll(Variant::dictionary({{"k", "ticket"}, {"t", std::int64_t(1)}}));
+    client.send_roll(Variant::dictionary({{"k", "ticket"}, {"t", std::int64_t(1)}, {"n", std::int64_t(99)}}));
     CHECK(pump([&] { return ticket == 50; }));
 
     const Level level(zones / "main_zone" / "zone.txt");

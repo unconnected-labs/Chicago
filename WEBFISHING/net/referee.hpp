@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <random>
 #include <vector>
@@ -46,6 +47,7 @@ public:
     void drink(std::uint64_t id, std::int64_t ref);
     // they popped a challenge lure star
     void star(std::uint64_t id, int star);
+    void spent(std::uint64_t id, std::int64_t serial);  // a scratched ticket, never again
     void threw(std::uint64_t id, int punches);
     // the day's clock, for the night quests
     void set_time(float ticks) { dark_ = ticks > 11800 && ticks < 23600; }
@@ -101,6 +103,9 @@ private:
         // how many more of each roll they can have right now
         float digs = 3, tickets = 3, chests = 3, buddies = 0;
         std::vector<Vec3> dug;
+        // scratch tickets by serial: what each rolled, and the ones used up
+        std::map<std::int64_t, Variant> rolled;
+        std::set<std::int64_t> used_up;
         // challenge lure: what a star of this catch pays, how many popped, seconds since the bite
         int star_worth = 0;
         std::uint32_t star_seed = 0, stars_paid = 0;

@@ -63,7 +63,7 @@ public:
     bool holds_prop(const std::string& code, const GameData& game) const;
 
 private:
-    struct Item { std::string id; double size = 1; std::int64_t quality = 0, count = 1; bool here = true, used = false; std::int64_t swigs = 0; };  // swigs: drunk, not gone yet
+    struct Item { std::string id; double size = 1; std::int64_t quality = 0, count = 1; bool here = true, used = false; std::int64_t swigs = 0, opened = 0; };  // drunk or opened, not gone yet
     // turned up with no explanation yet, to be payed for by the money in the same report
     struct Owed { std::int64_t ref, count; };
     struct Quest { std::int64_t tier = 0; std::string title; std::int64_t progress = 0; };
