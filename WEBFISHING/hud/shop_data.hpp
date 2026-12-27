@@ -1,0 +1,57 @@
+// the shops (HUD/Shop/ShopSetups/*.tscn), read from the decompiled scenes
+#pragma once
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "save/game_data.hpp"
+#include "core/variant.hpp"
+
+namespace chicago {
+
+struct ShopSetup {
+    enum class Kind { Item, Cosmetic, Lure, License, Upgrade, BaitUp, Stamina };
+    struct Entry {
+        Kind kind = Kind::Item;
+        std::string id, name, desc, warning, tag, tag_warning, icon;
+        std::vector<std::string> require;  // items handed over
+        int cost = 0, level = -1, loan = -1, type = 0, max_add = 0, max_req = 0, max_owned = -1;
+        bool no_duplicates = false;
+    };
+    struct Category {
+        std::string title;
+        bool restock = false, sell = false, camp = false, quests = false;
+        int loan_lock = 0;
+        std::vector<Entry> entries;
+    };
+    std::string title, voice;  // voice: under the game folder
+    std::vector<std::string> greet, thanks;
+    std::vector<Category> categories;
+    bool empty() const { return title.empty(); }
+};
+
+// `id` is a shop_id of shop.gd ("sell", "general_shop", ...)
+ShopSetup load_shop(const std::filesystem::path& game_dir, const std::string& id);
+
+// what an entry shows and whether it can be bought now
+struct Offer {
+    std::string name, desc, icon, price;
+    Color tint{1, 1, 1, 1};
+    int cost = 0;
+    bool owned = false, locked = false, hidden = false;  // hidden: not yet unlocked by camp tier
+};
+Offer offer(const ShopSetup::Entry& entry, const Variant& player, const GameData& game);
+// takes the money and hands over the goods
+std::string buy(const ShopSetup::Entry& entry, Variant& player, const GameData& game);
+
+void add_item(Variant& player, const GameData& game, const std::string& id);
+
+// the camp tier's loan (loan_button.gd)
+struct Camp { int tier = 0, pay = 0, left = 0, total = 1; };
+Camp camp(const Variant& player);
+bool pay_camp(Variant& player, const GameData& game);
+
+// the questboard's claim (_complete_quest)
+std::string claim_quest(Variant& player, const GameData& game, std::int64_t id);
+
+}  // namespace chicago

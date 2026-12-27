@@ -1,0 +1,147 @@
+#include "audio/voice.hpp"
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdlib>
+
+#include <SDL3/SDL.h>
+#include <opus.h>
+
+namespace chicago {
+namespace {
+
+#ifdef SDL_PLATFORM_ANDROID
+std::atomic<int> g_permission{0};  // 0 unasked or waiting, 1 given, -1 refused
+void SDLCALL answered(void*, const char*, bool granted) { g_permission = granted ? 1 : -1; }
+#endif
+
+float level(const std::int16_t* samples, int count) {
+    double sum = 0;
+    for (int i = 0; i < count; ++i) sum += double(samples[i]) * samples[i];
+    return count ? float(std::sqrt(sum / count) / 32768) : 0.0f;
+}
+
+}  // namespace
+
+VoiceChat::VoiceChat() = default;
+
+VoiceChat::~VoiceChat() {
+    close();
+    if (encoder_) opus_encoder_destroy(encoder_);
+}
+
+void VoiceChat::DecoderDeleter::operator()(OpusDecoder* d) const { opus_decoder_destroy(d); }
+
+bool VoiceChat::loud(const std::int16_t* samples, int count) { return level(samples, count) > 0.008f; }  // -42 dB
+
+void VoiceChat::open() {
+    wanted_ = true;
+    device();
+}
+
+void VoiceChat::device() {
+    if (stream_ || std::getenv("CHICAGO_MUTE")) return;
+#ifdef SDL_PLATFORM_ANDROID
+    if (!asked_) {
+        asked_ = true;
+        SDL_RequestAndroidPermission("android.permission.RECORD_AUDIO", answered, nullptr);
+    }
+    if (g_permission != 1) return;
+#else
+    if (asked_) return;  // tried once: no microphone
+    asked_ = true;
+#endif
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) return SDL_Log("voice: %s", SDL_GetError());
+    const SDL_AudioSpec spec{SDL_AUDIO_S16, 1, kRate};
+    stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &spec, nullptr, nullptr);
+    if (!stream_) return SDL_Log("voice: no microphone: %s", SDL_GetError());
+    SDL_ResumeAudioStreamDevice(stream_);
+}
+
+void VoiceChat::close() {
+    if (stream_) SDL_DestroyAudioStream(stream_);
+    stream_ = nullptr;
+    wanted_ = asked_ = false;
+    waiting_.clear();
+    speaking_ = gate_ = 0;
+}
+
+void VoiceChat::feed(const std::int16_t* samples, int count) { waiting_.insert(waiting_.end(), samples, samples + count); }
+
+std::vector<std::vector<std::uint8_t>> VoiceChat::capture(bool talking, bool open_mic) {
+    std::vector<std::vector<std::uint8_t>> out;
+    if (!wanted_) return out;
+    device();  // the permission may only now have come
+    if (stream_) {
+        std::int16_t chunk[kFrame];
+        for (int got; (got = SDL_GetAudioStreamData(stream_, chunk, sizeof(chunk))) > 0;) feed(chunk, got / 2);
+    }
+    if (!encoder_) {
+        int error = 0;
+        encoder_ = opus_encoder_create(kRate, 1, OPUS_APPLICATION_VOIP, &error);
+        if (error != OPUS_OK) return out;
+        opus_encoder_ctl(encoder_, OPUS_SET_BITRATE(20000));
+        opus_encoder_ctl(encoder_, OPUS_SET_INBAND_FEC(1));
+        opus_encoder_ctl(encoder_, OPUS_SET_PACKET_LOSS_PERC(5));
+    }
+    // never more than a fifth of a second behind
+    if (waiting_.size() > std::size_t(kFrame) * 10) waiting_.erase(waiting_.begin(), waiting_.end() - kFrame * 10);
+    std::size_t used = 0;
+    for (; waiting_.size() - used >= std::size_t(kFrame); used += kFrame) {
+        const std::int16_t* frame = waiting_.data() + used;
+        const bool heard = loud(frame, kFrame);
+        if (speaking_ > 0) --speaking_;
+        if (gate_ > 0) --gate_;
+        if (open_mic && heard) gate_ = 20;  // 0.4 s past the last of it
+        if (!talking && gate_ == 0) continue;
+        if (heard) speaking_ = 8;
+        std::vector<std::uint8_t> packet(kMostPacket);
+        const int size = opus_encode(encoder_, frame, kFrame, packet.data() + 2, int(kMostPacket) - 2);
+        if (size <= 0) continue;
+        packet[0] = std::uint8_t(number_ & 255), packet[1] = std::uint8_t(number_ >> 8);
+        ++number_;
+        packet.resize(std::size_t(size) + 2);
+        out.push_back(std::move(packet));
+    }
+    waiting_.erase(waiting_.begin(), waiting_.begin() + std::ptrdiff_t(used));
+    if (!talking && !open_mic) speaking_ = 0;
+    return out;
+}
+
+std::vector<std::int16_t> VoiceChat::decode(std::uint64_t who, const std::uint8_t* data, std::size_t size) {
+    std::vector<std::int16_t> out;
+    if (size < 3 || size > kMostPacket) return out;
+    // only 20 ms packets are sent
+    if (opus_packet_get_nb_samples(data + 2, opus_int32(size - 2), kRate) != kFrame) return out;
+    if (heard_.size() >= 64 && !heard_.count(who)) return out;
+    Speaker& s = heard_[who];
+    if (!s.decoder) {
+        int error = 0;
+        s.decoder.reset(opus_decoder_create(kRate, 1, &error));
+        if (error != OPUS_OK) return heard_.erase(who), out;
+    }
+    const int number = data[0] | data[1] << 8;
+    const int gap = s.next < 0 ? 0 : std::int16_t(std::uint16_t(number - s.next));
+    if (gap < 0) return out;  // late: already past
+    s.next = (number + 1) & 0xffff;
+    // a few lost are guessed at, the last of them from this one's spare copy
+    for (int lost = std::min(gap, 5); lost > 0; --lost) {
+        std::int16_t pcm[kFrame];
+        const int got = opus_decode(s.decoder.get(), lost == 1 ? data + 2 : nullptr,
+                                    lost == 1 ? opus_int32(size - 2) : 0, pcm, kFrame, lost == 1 ? 1 : 0);
+        if (got > 0) out.insert(out.end(), pcm, pcm + got);
+    }
+    std::int16_t pcm[kFrame];
+    const int got = opus_decode(s.decoder.get(), data + 2, opus_int32(size - 2), pcm, kFrame, 0);
+    if (got > 0) out.insert(out.end(), pcm, pcm + got);
+    return out;
+}
+
+std::vector<std::uint64_t> VoiceChat::speakers() const {
+    std::vector<std::uint64_t> out;
+    for (const auto& [who, s] : heard_) out.push_back(who);
+    return out;
+}
+
+}  // namespace chicago

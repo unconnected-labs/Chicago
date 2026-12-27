@@ -1,0 +1,189 @@
+// the host has the last word on where a player is
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include <thread>
+
+#include "net/net.hpp"
+#include "net/referee.hpp"
+
+using namespace chicago;
+
+#define CHECK(condition)                                                        \
+    do {                                                                        \
+        if (!(condition)) {                                                     \
+            std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #condition); \
+            std::exit(1);                                                       \
+        }                                                                       \
+    } while (false)
+
+int main() {
+    const std::filesystem::path zones = std::filesystem::path(CHICAGO_GAME_DIR) / ".chicago_export" / "zones";
+    if (!std::filesystem::exists(zones / "main_zone" / "zone.txt")) {
+        std::puts("authority: no exported zones, skipped");
+        return 0;
+    }
+    // props go down only beside their owner
+    {
+        Referee referee(zones);
+        referee.add(1);
+        CHECK(referee.warp(1, "tutorial_zone", "start", nullptr, {}));
+        Vec3 at;
+        std::string zone;
+        CHECK(referee.where(1, at, zone));
+        CHECK(referee.can_reach(1, at + Vec3{10, 0, 0}));
+        CHECK(!referee.can_reach(1, at + Vec3{200, 0, 0}));
+        CHECK(!referee.can_reach(2, at));
+    }
+    // the host rolls the dice, and says no to silly asks
+    {
+        Referee referee(zones);
+        referee.add(1);
+        CHECK(referee.warp(1, "main_zone", "start", nullptr, {}));
+        Vec3 at;
+        std::string zone;
+        CHECK(referee.where(1, at, zone));
+        auto ask = [&](const char* kind) {
+            Variant v = Variant::dictionary({{"k", kind}, {"t", std::int64_t(0)}});
+            v.set("a", Variant::vector3(at.x, at.y, at.z));
+            return referee.roll(1, v, {Spot{SpotKind::Metal, at, 100, 0, 0}});
+        };
+        CHECK(ask("dig") && !ask("dig"));  // only once
+        CHECK(ask("ticket") && ask("ticket") && ask("ticket") && !ask("ticket"));
+        CHECK(!ask("money"));
+        CHECK(!referee.roll(1, Variant::dictionary({{"k", "dig"}, {"a", Variant::vector3(at.x + 50, at.y, at.z)}}), {}));
+        // no water under the bobber, no bite ever
+        referee.line(1, Variant::dictionary({{"a", Variant::vector3(at.x, at.y, at.z)}, {"b", "worms"}, {"l", ""}}));
+        for (int i = 0; i < 100; ++i) CHECK(referee.fish(3, {}).empty());
+        // out in the water smth bites sooner or later
+        const Level island(zones / "main_zone" / "zone.txt");
+        bool cast = false, bit = false;
+        std::uint32_t seq = 0;
+        // walk off each way untill there is water in casting reach
+        for (int way = 0; way < 8 && !cast; ++way) {
+            CHECK(referee.warp(1, "main_zone", "start", nullptr, {}));
+            for (int step = 0; step < 60 && !cast; ++step) {
+                Variant list = Variant::array();
+                for (int i = 0; i < 30; ++i) {
+                    MoveInput in;
+                    in.seq = ++seq, in.dx = std::cos(way * 0.785398f), in.dz = std::sin(way * 0.785398f);
+                    list.items().push_back(in.pack());
+                }
+                referee.update(1);
+                referee.inputs(1, list);
+                referee.run();
+                CHECK(referee.where(1, at, zone));
+                for (float x = -9; x <= 9 && !cast; x += 3)
+                    for (float z = -9; z <= 9 && !cast; z += 3) {
+                        float surface = 0;
+                        if (!island.casts_into(at.x + x, at.z + z, at.y + 10, surface)) continue;
+                        referee.line(1, Variant::dictionary({{"a", Variant::vector3(at.x + x, surface, at.z + z)},
+                                                             {"b", "worms"}, {"l", ""}}));
+                        cast = true;
+                    }
+            }
+        }
+        CHECK(cast);
+        for (int i = 0; i < 2000 && !bit; ++i) bit = !referee.fish(3, {}).empty();
+        CHECK(bit);
+    }
+
+    Session server, client;
+    LobbyConfig config;
+    config.dedicated = true;
+    config.type = LobbyType::Unlisted;
+    server.set_zones(zones);
+    client.set_zones(zones);
+    CHECK(server.host(config, "Server", Variant::dictionary()));
+    client.join("127.0.0.1:" + std::to_string(server.port()), "", "Ann", Variant::dictionary());
+
+    std::vector<Variant> acks;
+    bool joined = false, reset = false;
+    int ticket = 0;
+    auto pump = [&](const std::function<bool()>& done) {
+        for (int i = 0; i < 500; ++i) {
+            server.update(0.01f);
+            for (const NetEvent& e : client.update(0.01f)) {
+                if (e.type == NetEvent::Joined) joined = true;
+                if (e.type == NetEvent::Correction) acks.push_back(e.data);
+                if (e.type == NetEvent::Reset) reset = true;
+                if (e.type == NetEvent::Rolled && e.data.find("l")) ticket = int(e.data.find("l")->items().size());
+            }
+            if (done()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        return false;
+    };
+    CHECK(pump([&] { return joined; }));
+    CHECK(server.players().size() == 1);
+    // a roll asked over the wire comes back
+    client.send_roll(Variant::dictionary({{"k", "ticket"}, {"t", std::int64_t(1)}}));
+    CHECK(pump([&] { return ticket == 50; }));
+
+    const Level level(zones / "main_zone" / "zone.txt");
+    Mover mine;
+    place_mover(level, mine, "start");
+    client.send_warp("main_zone", "start");
+    std::uint32_t seq = 0;
+    auto keys = [&](float dx, float dz, int ticks, float speed) {
+        std::vector<MoveInput> out;
+        for (int i = 0; i < ticks; ++i) {
+            MoveInput in;
+            in.seq = ++seq, in.dx = dx, in.dz = dz, in.speed = speed;
+            out.push_back(in);
+            step_move(level, mine, in);
+        }
+        return out;
+    };
+    auto answered = [&](std::uint32_t upto) {
+        return pump([&] { return !acks.empty() && acks.back().find("s")->as_int() >= upto; });
+    };
+    auto there = [&] {
+        Mover m;
+        CHECK(m.unpack(*acks.back().find("m")));
+        return m.body.position;
+    };
+
+    // honest keys, a few at a time: the same place to the millimetre
+    auto wait = [&](int rounds) { pump([&, n = 0]() mutable { return ++n >= rounds; }); };
+    for (int i = 0; i < 30; ++i) client.send_input(keys(1, 0, 2, 1)), wait(4);
+    CHECK(answered(seq));
+    CHECK(length(there() - mine.body.position) < 0.001f);
+
+    // a speed hack in the number is cut to the most any drink gives
+    Mover before = mine;
+    std::vector<MoveInput> fast;
+    for (int i = 0; i < 20; ++i) {
+        MoveInput in;
+        in.seq = ++seq, in.dx = 1000, in.speed = 1000;
+        in.flags = MoveInput::kSprinting;
+        fast.push_back(in);
+    }
+    wait(40);
+    client.send_input(fast);
+    CHECK(answered(seq));
+    CHECK(length(there() - before.body.position) < kSprint * kMostSpeed * 20 * kStep + 0.5f);
+
+    // and in the clock: ten seconds of keys sent at once move a second or two
+    const Vec3 from = there();
+    std::vector<MoveInput> burst;
+    for (int i = 0; i < 600; ++i) {
+        MoveInput in;
+        in.seq = ++seq, in.dz = 1;
+        burst.push_back(in);
+        if (burst.size() == 100) client.send_input(burst), burst.clear();
+    }
+    wait(30);
+    CHECK(length(there() - from) < kWalk * 2.5f);
+
+    // no door to an island from here
+    client.send_warp("island_tiny_zone", "island_tiny_entrance");
+    CHECK(pump([&] { return reset; }));
+    // nor a name that walks out of the folder
+    reset = false;
+    client.send_warp("../../etc", "start");
+    CHECK(pump([&] { return reset; }));
+    std::puts("authority ok");
+}

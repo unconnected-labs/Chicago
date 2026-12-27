@@ -1,0 +1,24 @@
+build/
+build-*/
+dist/
+__pycache__/
+
+# Not ours to publish: other people's mods, what is generated from them, and music.
+assets/mods/
+assets/music/*.mp3
+assets/music/*.ogg
+assets/items/nexus_*.png
+assets/items/flashlight.png
+assets/items/lantern.png
+WEBFISHING/player/mod_models.hpp
+WEBFISHING/player/nexus_models.hpp
+WEBFISHING/player/pack_models.hpp
+WEBFISHING/player/skate_anim.hpp
+
+# The original game, should it ever be put here.
+*.pck
+*.sav
+*.backup
+.chicago_export/
+
+*.keystore

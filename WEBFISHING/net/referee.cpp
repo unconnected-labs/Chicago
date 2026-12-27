@@ -1,0 +1,377 @@
+#include "net/referee.hpp"
+
+#include "core/jobs.hpp"
+
+#include "net/chalk.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <utility>
+
+namespace chicago {
+namespace {
+
+// ticks a second, a hair over 60 for clocks that differ
+constexpr float kRate = 60.6f, kBank = 90;
+
+bool plain(const std::string& name) {
+    return !name.empty() && name.size() <= 32 &&
+           std::all_of(name.begin(), name.end(), [](char c) { return (c >= 'a' && c <= 'z') || c == '_' || (c >= '0' && c <= '9'); });
+}
+
+bool near(Vec3 a, Vec3 b, float within) { return length(a - b) < within; }
+
+}  // namespace
+
+Referee::Referee(std::filesystem::path zones) : zones_(std::move(zones)) {
+    // the skate park's pieces stand with the rest
+    const auto assets = zones_.parent_path().parent_path() / "engine/assets/mods";
+    for (const auto& file : {zones_ / "props.txt", assets / "skate_shapes.txt"}) {
+        std::ifstream in(file);
+        for (std::string line; std::getline(in, line);)
+            if (const auto space = line.find(' '); space != std::string::npos)
+                shapes_.emplace(line.substr(0, space), line.substr(space + 1));
+    }
+}
+
+const Level* Referee::level(const std::string& zone) {
+    if (const auto found = levels_.find(zone); found != levels_.end()) return found->second.get();
+    // the name comes from the network: a plain word, so it stays in the folder
+    if (!plain(zone) || !std::filesystem::exists(zones_ / zone / "zone.txt")) return nullptr;
+    try {
+        auto made = std::make_unique<Level>(zones_ / zone / "zone.txt");
+        if (zone == "main_zone") prepare_island(*made, zones_.parent_path().parent_path() / "engine/assets/mods");
+        return (levels_[zone] = std::move(made)).get();
+    } catch (const std::exception&) {
+        return nullptr;
+    }
+}
+
+const Level* Referee::level_for(Player& p) {
+    const Level* base = level(p.zone);
+    if (!base) return nullptr;
+    const bool any = std::any_of(p.props.begin(), p.props.end(),
+                                 [&](const Prop& q) { return q.zone == p.zone && shapes_.count(q.code); });
+    if (!any) return p.own.reset(), base;
+    if (!p.own || p.own_zone != p.zone) {
+        p.own = std::make_unique<Level>(*base);
+        p.own_zone = p.zone;
+        for (const Prop& q : p.props) {
+            if (q.zone != p.zone) continue;
+            const auto [first, last] = shapes_.equal_range(q.code);
+            for (auto it = first; it != last; ++it) p.own->add_shape(it->second, q.at, q.yaw);
+        }
+    }
+    return p.own.get();
+}
+
+void Referee::update(float dt) {
+    for (auto& [id, p] : players_) {
+        const float t = std::max(dt, 0.0f);
+        p.credit = std::min(p.credit + t * kRate, kBank);
+        p.digs = std::min(p.digs + t / 2, 3.0f);
+        p.tickets = std::min(p.tickets + t / 3, 3.0f);
+        p.chests = std::min(p.chests + t / 2, 3.0f);
+        p.buddies = std::min(p.buddies + t / 5, 16.0f);
+    }
+}
+
+bool Referee::warp(std::uint64_t id, const std::string& zone, const std::string& spawn, const Variant* at,
+                   const std::vector<Spot>& spots) {
+    run();
+    const auto found = players_.find(id);
+    const Level* to = level(zone);
+    if (found == players_.end() || !to) return false;
+    Player& p = found->second;
+    const Vec3 here = p.mover.body.position;
+    const bool home = (zone == "main_zone" && (spawn.empty() || spawn == "start" || spawn == "return_spawn"));
+    bool allowed = home || (p.zone.empty() && zone == "tutorial_zone" && spawn == "start");
+    if (const Level* from = p.zone.empty() ? nullptr : level_for(p); from && !allowed) {
+        // through a door that is in reach
+        for (const Exit& e : from->exits)
+            allowed = allowed || (e.zone == zone && e.box.contains(here, 3));
+        // the void's way in opens wherever the host says
+        if (zone == "void_zone" && p.zone == "main_zone")
+            for (const Spot& s : spots)
+                allowed = allowed || (s.kind == SpotKind::Portal && near(s.at, here - Vec3{0, kFeet, 0}, 4));
+        // by a raft they have put down
+    }
+    // by a flag they have put down
+    bool by_flag = false;
+    for (const Prop& q : p.props)
+        by_flag = by_flag || (q.zone == p.zone && zone == q.code + "_zone" && near(q.at, here, 8));
+    const bool back_by_flag = spawn == "boat_exit" && !p.returns.empty() && p.returns.back().zone == zone;
+    allowed = allowed || by_flag || back_by_flag;
+    if (const Level* from = p.zone.empty() ? nullptr : level_for(p); from && !allowed)
+        allowed = zone == from->transport.zone && spawn == from->transport.spawn && (p.drowned || drowned(*from, p.mover));
+    if (!allowed) return false;
+    if (by_flag) {
+        if (p.returns.size() >= 16) p.returns.erase(p.returns.begin());
+        p.returns.push_back({p.zone, here, p.mover.entry});
+    }
+    if (home && spawn != "boat_exit") p.returns.clear();
+    if (!p.zone.empty()) p.left[p.zone] = here;
+    p.zone = zone;
+    p.own.reset();
+    place_mover(*to, p.mover, spawn);
+    p.drowned = false;
+    // coming back to the flag: where the player says
+    if (back_by_flag) {
+        const Player::Return ret = p.returns.back();
+        p.returns.pop_back();
+        Vec3 to = ret.at;
+        if (at && at->type() == Variant::kVector3) {
+            const Vec3 wanted{at->x(), at->y(), at->z()};
+            if (std::isfinite(wanted.x + wanted.y + wanted.z) && near(wanted, ret.at, 8)) to = wanted;
+        }
+        p.mover.body.position = p.mover.safe = to;
+        p.mover.entry = ret.entry;
+    }
+    return true;
+}
+
+void Referee::inputs(std::uint64_t id, const Variant& list) {
+    const auto found = players_.find(id);
+    if (found == players_.end() || found->second.zone.empty()) return;
+    Player& p = found->second;
+    for (const Variant& one : list.items()) {
+        MoveInput in;
+        if (!MoveInput::unpack(one, in) || in.seq <= p.seq) continue;
+        p.seq = in.seq;
+        p.fresh = true;
+        if (p.credit < 1) continue;  // faster than time goes: not moved
+        --p.credit;
+        p.queued.push_back(in);
+    }
+}
+
+void Referee::run() {
+    // levels load on first use, so they are all found before the threads start
+    std::vector<std::pair<Player*, const Level*>> moving;
+    for (auto& [id, p] : players_) {
+        if (p.queued.empty()) continue;
+        if (const Level* at = p.zone.empty() ? nullptr : level_for(p)) moving.emplace_back(&p, at);
+        else p.queued.clear();
+    }
+    Jobs::shared().each(moving.size(), [&](std::size_t i) {
+        Player& p = *moving[i].first;
+        const Level& at = *moving[i].second;
+        for (const MoveInput& in : p.queued) {
+            if (p.drowned) break;  // held under until they come back
+            step_move(at, p.mover, in);
+            if (safe_ground(at, p.mover)) p.mover.safe = p.mover.body.position;
+            p.drowned = drowned(at, p.mover);
+        }
+        p.queued.clear();
+    });
+}
+
+void Referee::respawn(std::uint64_t id) {
+    run();
+    const auto found = players_.find(id);
+    if (found == players_.end() || found->second.zone.empty()) return;
+    respawn_mover(found->second.mover);
+    found->second.drowned = false;
+}
+
+void Referee::props(std::uint64_t id, const Variant& list) {
+    run();
+    const auto found = players_.find(id);
+    if (found == players_.end()) return;
+    Player& p = found->second;
+    const std::vector<Prop> had = std::exchange(p.props, {});
+    p.own.reset();
+    for (const Variant& one : list.items()) {
+        const auto& v = one.items();
+        if (p.props.size() >= 16 || v.size() != 4 || v[1].type() != Variant::kVector3) continue;
+        const Prop q{v[0].as_string().substr(0, 48), {v[1].x(), v[1].y(), v[1].z()}, float(v[2].as_real()),
+                     v[3].as_string().substr(0, 32)};
+        if (!std::isfinite(q.at.x + q.at.y + q.at.z + q.yaw)) continue;
+        // one already standing stays
+        const bool stood = std::any_of(had.begin(), had.end(), [&](const Prop& o) {
+            return o.code == q.code && o.zone == q.zone && near(o.at, q.at, 0.05f);
+        });
+        if (stood || (q.zone == p.zone && near(q.at, p.mover.body.position, 8))) p.props.push_back(q);
+    }
+}
+
+void Referee::punch(std::uint64_t by, Vec3 from, float yaw, const std::string& zone, bool super) {
+    run();
+    for (auto& [id, p] : players_)
+        if (id != by && p.zone == zone && !p.spared) punch_mover(p.mover, from, yaw, super);
+}
+
+void Referee::spare(std::uint64_t id, bool spared) {
+    if (const auto found = players_.find(id); found != players_.end()) found->second.spared = spared;
+}
+
+bool Referee::can_reach(std::uint64_t id, Vec3 at) const {
+    const auto found = players_.find(id);
+    return found != players_.end() && !found->second.zone.empty() && near(found->second.mover.body.position, at, 40);
+}
+
+std::optional<Variant> Referee::ack(std::uint64_t id) {
+    const auto found = players_.find(id);
+    if (found == players_.end() || !found->second.fresh) return std::nullopt;
+    Player& p = found->second;
+    p.fresh = false;
+    return Variant::dictionary({{"type", "ack"}, {"s", std::int64_t(p.seq)}, {"z", p.zone}, {"m", p.mover.pack()}});
+}
+
+bool Referee::chalk(std::uint64_t id, const Variant& data, Variant& allowed) {
+    const auto found = players_.find(id);
+    const Variant *key = data.find("k"), *cells = data.find("c");
+    if (found == players_.end() || !key || !cells || !cells->is_array() || cells->items().size() > 600) return false;
+    const Player& p = found->second;
+    const Level* at = p.zone.empty() ? nullptr : level(p.zone);
+    if (!at) return false;
+    const Level::Canvas* canvas = nullptr;
+    for (const Level::Canvas& c : at->canvases)
+        if (key->as_string() == p.zone + "/" + std::to_string(c.id)) canvas = &c;
+    if (!canvas) return false;
+    const Vec3 here = p.mover.body.position;
+    if (std::hypot(here.x - canvas->at.x, here.z - canvas->at.z) > canvas->radius + 15 ||
+        std::abs(here.y - canvas->at.y) > 15)
+        return false;
+    Variant kept = Variant::array();
+    const auto& list = cells->items();
+    for (std::size_t i = 0; i + 2 < list.size(); i += 3) {
+        const std::int64_t x = list[i].as_int(1000), z = list[i + 1].as_int(1000), color = list[i + 2].as_int(-2);
+        if (x < -100 || x > 99 || z < -100 || z > 99 || color < -1 || color > 6 ||
+            !on_canvas(canvas->radius, int(x), int(z)))
+            continue;
+        kept.items().insert(kept.items().end(), {list[i], list[i + 1], list[i + 2]});
+    }
+    if (kept.items().empty()) return false;
+    allowed = Variant::dictionary({{"k", key->as_string()}, {"c", std::move(kept)}});
+    return true;
+}
+
+bool Referee::where(std::uint64_t id, Vec3& position, std::string& zone) const {
+    const auto found = players_.find(id);
+    if (found == players_.end() || found->second.zone.empty()) return false;
+    position = found->second.mover.body.position;
+    zone = found->second.zone;
+    return true;
+}
+
+const GameData* Referee::data() {
+    if (!data_ && !no_data_) {
+        try {
+            data_ = load_game_data(zones_.parent_path().parent_path());
+        } catch (const std::exception& error) {
+            no_data_ = true;
+            std::fprintf(stderr, "no fishing, %s\n", error.what());
+        }
+    }
+    return data_ ? &*data_ : nullptr;
+}
+
+void Referee::line(std::uint64_t id, const Variant& message) {
+    const auto found = players_.find(id);
+    if (found == players_.end()) return;
+    Player& p = found->second;
+    const Variant *at = message.find("a"), *bait = message.find("b"), *lure = message.find("l");
+    if (!at || at->type() != Variant::kVector3 || !bait || !lure || p.zone.empty()) {
+        p.fishing = false;
+        return;
+    }
+    const Vec3 bobber{at->x(), at->y(), at->z()};
+    // a cast goes 9 at most, and it has to be in water
+    run();
+    const Level* level = level_for(p);
+    float surface = 0;
+    if (!level || !std::isfinite(bobber.x + bobber.y + bobber.z) || !near(p.mover.body.position, bobber, 20) ||
+        std::hypot(bobber.x - p.mover.body.position.x, bobber.z - p.mover.body.position.z) > 12 ||
+        !level->casts_into(bobber.x, bobber.z, p.mover.body.position.y + 10, surface)) {
+        p.fishing = false;
+        return;
+    }
+    if (!p.fishing) p.wait = 2 + std::uniform_real_distribution<float>(0, 1)(random_);
+    p.fishing = true;
+    p.bobber = bobber;
+    p.rig.bait = bait->as_string().substr(0, 24);
+    p.rig.lure = lure->as_string().substr(0, 24);
+    const Variant *rod = message.find("r"), *brew = message.find("c"), *reeling = message.find("h");
+    p.rig.rod_chance = rod ? int(std::clamp<std::int64_t>(rod->as_int(), 0, 5)) : 0;
+    const float drink = brew ? float(brew->as_real()) : 1;
+    p.rig.brew = std::isfinite(drink) ? std::clamp(drink, 1.0f, 1.3f) : 1;
+    p.rig.reeling = reeling && reeling->as_int() != 0;
+}
+
+std::vector<std::pair<std::uint64_t, Variant>> Referee::fish(float dt, const std::vector<Spot>& spots) {
+    std::vector<std::pair<std::uint64_t, Variant>> out;
+    static const std::vector<Spot> kNone;
+    for (auto& [id, p] : players_) {
+        if (!p.fishing || (p.wait -= dt) > 0) continue;
+        p.wait = 2 + std::uniform_real_distribution<float>(0, 1)(random_);
+        const Level* level = p.zone.empty() ? nullptr : level_for(p);
+        const GameData* game = data();
+        if (!level || !game) continue;
+        Bite bite;
+        if (!roll_bite(*game, p.rig, *level, p.bobber, p.mover.body.position, p.zone == "main_zone" ? spots : kNone,
+                       p.failed, random_, bite))
+            continue;
+        p.fishing = false;  // hooked, they gotta cast again
+        out.emplace_back(id, Variant::dictionary({{"type", "bite"}, {"d", pack_bite(bite)}}));
+    }
+    return out;
+}
+
+std::optional<Variant> Referee::roll(std::uint64_t id, const Variant& ask, const std::vector<Spot>& spots) {
+    const auto found = players_.find(id);
+    const Variant* kind = ask.find("k");
+    const GameData* game = data();
+    if (found == players_.end() || !kind || !game) return std::nullopt;
+    Player& p = found->second;
+    const std::string what = kind->as_string();
+    Variant answer = Variant::dictionary({{"type", "rolled"}, {"k", what}});
+    auto take = [](float& left) { return left >= 1 ? (left -= 1, true) : false; };
+    if (what == "dig") {
+        const Variant* at = ask.find("a");
+        if (!at || at->type() != Variant::kVector3 || p.zone != "main_zone") return std::nullopt;
+        const Vec3 where{at->x(), at->y(), at->z()};
+        run();
+        // has to be a real one, next to you, and not dug already
+        if (!near(p.mover.body.position, where, 4) ||
+            std::none_of(spots.begin(), spots.end(),
+                         [&](const Spot& s) { return s.kind == SpotKind::Metal && near(s.at, where, 0.05f); }))
+            return std::nullopt;
+        for (const auto& [other, o] : players_)
+            for (const Vec3& d : o.dug)
+                if (near(d, where, 0.05f)) return std::nullopt;
+        if (!take(p.digs)) return std::nullopt;
+        if (p.dug.size() >= 8) p.dug.erase(p.dug.begin());
+        p.dug.push_back(where);
+        answer.set("a", Variant::vector3(where.x, where.y, where.z));
+        answer.set("id", Variant(roll_loot(*game, "metal", random_)));
+    } else if (what == "ticket") {
+        const Variant* type = ask.find("t");
+        if (!take(p.tickets)) return std::nullopt;
+        Variant list = Variant::array();
+        for (const TicketSpot& s : roll_ticket(type ? int(std::clamp<std::int64_t>(type->as_int(), 0, 2)) : 0, random_)) {
+            list.items().emplace_back(std::int64_t(s.number));
+            list.items().emplace_back(std::int64_t(s.prize));
+        }
+        answer.set("l", std::move(list));
+    } else if (what == "chest") {
+        if (!take(p.chests)) return std::nullopt;
+        answer.set("n", Variant(std::int64_t(random_() & 0x7fffffff)));
+    } else if (what == "buddy") {
+        const Variant *level = ask.find("l"), *ocean = ask.find("o"), *ref = ask.find("r");
+        Catch fish;
+        if (!level || !ocean || !ref || !take(p.buddies) ||
+            !roll_buddy(*game, ocean->as_int() != 0 ? "ocean" : "lake",
+                        int(std::clamp<std::int64_t>(level->as_int(), 0, 5)), random_, fish))
+            return std::nullopt;
+        answer.set("r", *ref);
+        answer.set("f", pack_fish(fish));
+    } else {
+        return std::nullopt;
+    }
+    return answer;
+}
+
+}  // namespace chicago

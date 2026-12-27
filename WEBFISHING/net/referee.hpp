@@ -1,0 +1,91 @@
+// server authority over movement
+#pragma once
+#include <cstdint>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <random>
+#include <vector>
+
+#include "fishing/odds.hpp"
+#include "net/sim.hpp"
+#include "net/spots.hpp"
+
+namespace chicago {
+
+class Referee {
+public:
+    explicit Referee(std::filesystem::path zones);
+
+    void add(std::uint64_t id) { players_[id]; }
+    void remove(std::uint64_t id) { players_.erase(id); }
+    // real time passing: each player may only move as many ticks as have gone by
+    void update(float dt);
+
+    // a change of zone or a way back home
+    bool warp(std::uint64_t id, const std::string& zone, const std::string& spawn, const Variant* at,
+              const std::vector<Spot>& spots);
+    void inputs(std::uint64_t id, const Variant& list);
+    void respawn(std::uint64_t id);
+    void props(std::uint64_t id, const Variant& list);  // what they have placed
+    void punch(std::uint64_t by, Vec3 from, float yaw, const std::string& zone, bool super);
+    // "Griefable: Disallowed": gloves pass them by
+    void spare(std::uint64_t id, bool spared);
+    // whether that player could have cast to `at` from where they are
+    bool can_reach(std::uint64_t id, Vec3 at) const;
+    // moves everyone whose inputs have arrived, each on whichever thread is free
+    void run();
+
+    // a line in the water, or pulled out of it
+    void line(std::uint64_t id, const Variant& message);
+    // runs everyones fish timer, gives back who got a bite
+    std::vector<std::pair<std::uint64_t, Variant>> fish(float dt, const std::vector<Spot>& spots);
+    // digs, scratch tickets, chests, buddies. nothing back means no
+    std::optional<Variant> roll(std::uint64_t id, const Variant& ask, const std::vector<Spot>& spots);
+    // the answer to the keys handled since the last one
+    std::optional<Variant> ack(std::uint64_t id);
+    bool where(std::uint64_t id, Vec3& position, std::string& zone) const;
+    // what of a chalk message this player may draw
+    bool chalk(std::uint64_t id, const Variant& data, Variant& allowed);
+
+private:
+    struct Prop { std::string code; Vec3 at; float yaw; std::string zone; };
+    struct Player {
+        Mover mover;
+        bool spared = false;
+        std::vector<MoveInput> queued;
+        std::string zone;  // empty until placed
+        std::uint32_t seq = 0;
+        float credit = 30;
+        bool drowned = false, fresh = false;
+        std::vector<Prop> props;
+        std::map<std::string, Vec3> left;  // where each zone was left from
+        struct Return { std::string zone; Vec3 at, entry; };
+        std::vector<Return> returns;  // the flags travelled by, newest last
+        std::unique_ptr<Level> own;  // the zone with their props standing in it
+        std::string own_zone;
+        // fishing
+        bool fishing = false;
+        Vec3 bobber{};
+        Rig rig;
+        float failed = 0, wait = 0;
+        // how many more of each roll they can have right now
+        float digs = 3, tickets = 3, chests = 3, buddies = 16;
+        std::vector<Vec3> dug;
+    };
+    const GameData* data();
+    const Level* level(const std::string& zone);
+    const Level* level_for(Player& player);
+
+    std::filesystem::path zones_;
+    std::map<std::string, std::unique_ptr<Level>> levels_;
+    std::multimap<std::string, std::string> shapes_;  // zones/props.txt
+    std::map<std::uint64_t, Player> players_;
+    std::optional<GameData> data_;
+    bool no_data_ = false;
+    std::mt19937 random_{std::random_device{}()};
+};
+
+}  // namespace chicago

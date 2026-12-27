@@ -1,0 +1,15 @@
+# writes OUT with a digest of the sources
+file(GLOB_RECURSE sources "${ROOT}/Chicago/*.cpp" "${ROOT}/Chicago/*.hpp"
+  "${ROOT}/WEBFISHING/*.cpp" "${ROOT}/WEBFISHING/*.hpp")
+list(SORT sources)
+set(all "")
+foreach(file ${sources})
+  file(READ "${file}" text)
+  string(REPLACE "\r" "" text "${text}")
+  string(SHA256 one "${text}")
+  string(APPEND all "${one}")
+endforeach()
+string(SHA256 digest "${all}")
+string(SUBSTRING "${digest}" 0 16 digest)
+file(WRITE "${OUT}.tmp" "#define CHICAGO_SOURCE_HASH 0x${digest}ull\n")
+file(COPY_FILE "${OUT}.tmp" "${OUT}" ONLY_IF_DIFFERENT)

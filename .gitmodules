@@ -1,0 +1,9 @@
+[submodule "third_party/lua"]
+	path = third_party/lua
+	url = https://github.com/lua/lua.git
+[submodule "third_party/opus"]
+	path = third_party/opus
+	url = https://github.com/xiph/opus.git
+[submodule "third_party/UncNet"]
+	path = third_party/UncNet
+	url = ../UncNet.git

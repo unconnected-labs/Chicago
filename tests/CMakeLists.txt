@@ -1,0 +1,15 @@
+function(chicago_test name)
+  add_executable(${name}_test ${name}_test.cpp)
+  target_link_libraries(${name}_test PRIVATE ${ARGN})
+  add_test(NAME ${name} COMMAND ${name}_test WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+  set_target_properties(${name}_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+endfunction()
+
+chicago_test(splash)
+target_include_directories(splash_test PRIVATE "${PROJECT_SOURCE_DIR}/WEBFISHING")
+# need a display and a Vulkan GPU, their windows stay hidden
+chicago_test(settings webfishing_game)
+chicago_test(saves webfishing_game)
+chicago_test(net webfishing_game)
+chicago_test(authority webfishing_net)
+chicago_test(game webfishing_game)
