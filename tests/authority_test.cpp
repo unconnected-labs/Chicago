@@ -122,6 +122,17 @@ int main() {
         // gifting: only real ones, only once
         CHECK(!books.send(item(900, "fish_lake_salmon", 900), game));
         CHECK(books.send(item(1, "fish_lake_salmon", 40), game));
+        // fishing gear is the same: what they came with, then only whats payed for
+        CHECK(!books.has_bait("leeches") && !books.has_lure_effect("gold") && books.rod_luck() == 0);
+        const auto bait = *prices.baits.rbegin();
+        save.set("bait_unlocked", Variant::array());
+        save.set("rod_luck", std::int64_t(3));
+        save.find("bait_unlocked")->items().emplace_back(bait.first);
+        CHECK(tell() == 2 && books.rod_luck() == 0 && !books.has_bait(bait.first));
+        save.set("rod_luck", std::int64_t(1));
+        save.find("bait_unlocked")->items().emplace_back("worms");
+        spend(100);
+        CHECK(tell() >= 0 && books.rod_luck() == 1);
         // only whats on their record shows on them
         CHECK(books.shows("species_cat") && books.shows(next->first) && !books.shows(hat) && !books.shows("hat_nobody_reported"));
         CHECK(!books.send(item(1, "fish_lake_salmon", 40), game));

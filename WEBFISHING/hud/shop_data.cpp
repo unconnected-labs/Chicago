@@ -73,7 +73,6 @@ constexpr Upgrade kUpgrades[]{{"Rod Power", "rod_power", "Increase Rod Power ", 
                               {"Buddy Quality Upgrade", "buddy_level", "Increase your Fishing Buddy's Fishing Highest Quality ", 5},
                               {"Buddy Speed Upgrade", "buddy_speed", "Increase your Fishing Buddy's Catch Speed ", 5},
                               {"Rod Luck", "rod_luck", "Increase Rod Luck (Chance of catching bonus loot) ", 5}};
-constexpr int kUpgradeCost[]{100, 350, 1000, 5000, 10000, 12500, 17500, 25000, 30000, 40000, 50000};
 
 int upgrade_level(const Variant& player, int type) {
     if (type == 3) return std::max(int(whole(player.find("max_bait"), 5) / 5) - 1, 0);

@@ -17,6 +17,7 @@ namespace chicago {
 struct Prices {
     std::map<std::string, int> items, cosmetics;  // the cheapest anywhere
     std::set<std::string> reward_items, reward_cosmetics;  // quests can give these
+    std::map<std::string, int> lures, baits;  // unlocking them
     bool empty() const { return items.empty(); }  // no shop files: dont refuse on price
 };
 Prices load_prices(const std::filesystem::path& game_dir);
@@ -41,6 +42,11 @@ public:
     bool shows(const std::string& cosmetic) const;
     bool heard() const { return heard_; }  // theyve sent a wallet at all
     std::int64_t money() const { return money_; }
+    // fishing gear: unlocked bait, a lure that does that, rod upgrade levels
+    bool has_bait(const std::string& id) const { return id.empty() || id == "worms" || baits_.count(id) > 0; }
+    bool has_lure_effect(const std::string& effect) const;
+    int rod_chance() const { return rod_chance_; }
+    int rod_luck() const { return rod_luck_; }
     bool has(std::int64_t ref) const { return items_.count(ref) > 0; }
     // theyve got something that places this prop
     bool holds_prop(const std::string& code, const GameData& game) const;
@@ -57,6 +63,8 @@ private:
     std::vector<Item> grants_;
     std::vector<Owed> owed_;
     std::set<std::string> cosmetics_, bad_cosmetics_;
+    std::set<std::string> baits_, lures_;
+    int rod_chance_ = 0, rod_luck_ = 0;
     std::map<std::int64_t, Quest> quests_;
     std::int64_t money_ = 0, reported_ = 0, budget_ = 0;
     int passes_ = 0;  // cosmetics a chest or ring box may give
@@ -69,7 +77,7 @@ struct WalletSent {
     std::map<std::int64_t, std::string> items;  // ref, what it looked like
     std::set<std::string> cosmetics;
     std::int64_t money = 0;
-    std::string quests;
+    std::string quests, gear;
     bool any = false;
 };
 std::vector<Variant> wallet_changes(const Variant& player, WalletSent& sent);

@@ -51,6 +51,8 @@ Prices load_prices(const std::filesystem::path& game_dir) {
             for (const ShopSetup::Entry& e : c.entries) {
                 if (e.kind == ShopSetup::Kind::Item) cheapest(out.items, e.id, e.cost);
                 if (e.kind == ShopSetup::Kind::Cosmetic) cheapest(out.cosmetics, e.id, e.cost);
+                if (e.kind == ShopSetup::Kind::Lure) cheapest(out.lures, e.id, e.cost);
+                if (e.kind == ShopSetup::Kind::License) cheapest(out.baits, e.id, e.cost);
             }
     for (const QuestSpec& q : kStartingQuests)
         for (const char* reward : q.rewards) {
@@ -125,6 +127,11 @@ bool Ledger::holds_prop(const std::string& code, const GameData& game) const {
 
 bool Ledger::shows(const std::string& id) const {
     return id.empty() || cosmetics_.count(id) > 0 || free_cosmetic(id);
+}
+
+bool Ledger::has_lure_effect(const std::string& effect) const {
+    return effect.empty() ||
+           std::any_of(lures_.begin(), lures_.end(), [&](const std::string& id) { return lure_effect(id) == effect; });
 }
 
 int Ledger::apply(const Variant& message, const GameData& game, const Prices& prices) {
@@ -239,6 +246,32 @@ int Ledger::apply(const Variant& message, const GameData& game, const Prices& pr
         owed_.clear();
     }
 
+    // bait and lures unlocked, rod upgrades: payed for like the rest
+    auto unlock = [&](const char* key, std::set<std::string>& have, const std::map<std::string, int>& cost) {
+        const Variant* list = message.find(key);
+        if (!list || !list->is_array()) return;
+        for (const Variant& one : list->items()) {
+            const std::string id = one.as_string().substr(0, 48);
+            if (have.count(id) || have.size() >= 64) continue;
+            bool fine = trust || prices.empty();
+            const auto price = cost.find(id);
+            if (!fine && price != cost.end() && pot >= price->second) pot -= price->second, fine = true;
+            if (fine) have.insert(id);
+            else if (!id.empty() && id != "worms") ++refused;
+        }
+    };
+    unlock("B", baits_, prices.baits);
+    unlock("L", lures_, prices.lures);
+    if (const Variant* rod = message.find("u"); rod && rod->is_array() && rod->items().size() == 2) {
+        int* levels[]{&rod_chance_, &rod_luck_};
+        for (std::size_t i = 0; i < 2; ++i) {
+            const int wants = int(std::clamp<std::int64_t>(rod->items()[i].as_int(), 0, 5));
+            if (trust || prices.empty()) *levels[i] = wants;
+            while (*levels[i] < wants && pot >= kUpgradeCost[*levels[i]]) pot -= kUpgradeCost[(*levels[i])++];
+            if (*levels[i] < wants) ++refused;
+        }
+    }
+
     if (const Variant* list = message.find("c"); list && list->is_array())
         for (const Variant& one : list->items()) {
             const std::string id = one.as_string().substr(0, 64);
@@ -296,6 +329,18 @@ std::vector<Variant> wallet_changes(const Variant& player, WalletSent& sent) {
     const Variant* money = player.find("money");
     const std::int64_t cash = money ? money->as_int() : 0;
 
+    Variant baits = Variant::array(), lures = Variant::array(), rod = Variant::array();
+    std::string gear;
+    for (const auto& [key, into] : {std::pair{"bait_unlocked", &baits}, {"lure_unlocked", &lures}})
+        if (const Variant* list = player.find(key); list && list->is_array())
+            for (const Variant& id : list->items())
+                if (into->items().size() < 64) into->items().emplace_back(id.as_string()), gear += id.as_string() + ' ';
+    for (const char* key : {"rod_chance", "rod_luck"}) {
+        const Variant* level = player.find(key);
+        rod.items().emplace_back(level ? level->as_int() : 0);
+        gear += std::to_string(rod.items().back().as_int()) + ' ';
+    }
+
     // gifts still sitting unopened in the mailbox, so accepting them later counts
     Variant gifts = Variant::array();
     if (const Variant* mail = player.find("inbound_mail"); !sent.any && mail && mail->is_array())
@@ -312,7 +357,7 @@ std::vector<Variant> wallet_changes(const Variant& player, WalletSent& sent) {
 
     std::vector<Variant> out;
     if (sent.any && added.items().empty() && gone.items().empty() && cosmetics.items().empty() &&
-        said == sent.quests && cash == sent.money)
+        said == sent.quests && cash == sent.money && gear == sent.gear)
         return out;
     // cut up, with the money and such in the last one
     auto message = [&] {
@@ -339,10 +384,14 @@ std::vector<Variant> wallet_changes(const Variant& player, WalletSent& sent) {
     if (!cosmetics.items().empty()) last.set("c", *out.back().find("c")), out.pop_back();
     last.set("m", Variant(cash));
     last.set("q", std::move(quests));
+    last.set("B", std::move(baits));
+    last.set("L", std::move(lures));
+    last.set("u", std::move(rod));
     out.push_back(std::move(last));
     sent.items = std::move(now);
     sent.money = cash;
     sent.quests = said;
+    sent.gear = gear;
     sent.any = true;
     return out;
 }

@@ -336,6 +336,13 @@ void Referee::line(std::uint64_t id, const Variant& message) {
     p.rig.rod_chance = rod ? int(std::clamp<std::int64_t>(rod->as_int(), 0, 5)) : 0;
     const Variant* lucky = message.find("u");
     p.rig.rod_luck = lucky ? int(std::clamp<std::int64_t>(lucky->as_int(), 0, 5)) : 0;
+    // only the gear on their record counts
+    if (data()) {
+        if (!p.ledger.has_bait(p.rig.bait)) p.rig.bait.clear();
+        if (!p.ledger.has_lure_effect(p.rig.lure)) p.rig.lure.clear();
+        p.rig.rod_chance = std::min(p.rig.rod_chance, p.ledger.rod_chance());
+        p.rig.rod_luck = std::min(p.rig.rod_luck, p.ledger.rod_luck());
+    }
     const float drink = brew ? float(brew->as_real()) : 1;
     p.rig.brew = std::isfinite(drink) ? std::clamp(drink, 1.0f, 1.3f) : 1;
     p.rig.reeling = reeling && reeling->as_int() != 0;

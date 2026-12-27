@@ -9,6 +9,9 @@
 
 namespace chicago {
 
+// what the next level of an upgrade costs, by the level youre on
+inline constexpr int kUpgradeCost[]{100, 350, 1000, 5000, 10000, 12500, 17500, 25000, 30000, 40000, 50000};
+
 struct ShopSetup {
     enum class Kind { Item, Cosmetic, Lure, License, Upgrade, BaitUp, Stamina };
     struct Entry {
