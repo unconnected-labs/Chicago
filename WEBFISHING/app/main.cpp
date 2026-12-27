@@ -33,6 +33,7 @@
 #include "menus/menu.hpp"
 #include "core/packs.hpp"
 #include "menus/options_menu.hpp"
+#include "platform/discord.hpp"
 #include "render/renderer.hpp"
 #include "menus/save_menu.hpp"
 #include "save/saves.hpp"
@@ -312,6 +313,7 @@ int run(int argc, char** argv) {
     session.set_keys(std::filesystem::path(save_folder) / "server-keys.txt");  // where we are an admin
     LobbyMenu lobby(renderer, audio, game, session, player_name);
     Game play(renderer, audio, game, base + "shaders/", options, saves, session);
+    Discord discord("1586836580587409461");
     play.load_mods(mods);
     auto apply_settings = [&] {
         apply_volumes(audio, options);
@@ -647,6 +649,8 @@ int run(int argc, char** argv) {
             load_into("asking to join lobby");
         }
         if (lobby.take_cancel() && !session.connected()) session.leave();
+        // captures are nobodys business
+        discord.update(world_dt, !capture_path && options.choice[kDiscord] == 1, play.status());
         for (const NetEvent& event : session.update(world_dt)) {
             if (event.type == NetEvent::Joined) {
                 arrived = true;

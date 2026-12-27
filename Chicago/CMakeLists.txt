@@ -9,7 +9,7 @@ target_compile_options(chicago_base PUBLIC ${CHICAGO_WARNINGS})
 # drawing and soud
 add_library(chicago_engine STATIC render/renderer.cpp render/renderer_world.cpp
   render/gpu_vulkan.cpp render/gpu_gl.cpp render/world.cpp render/text.cpp
-  audio/audio.cpp audio/voice.cpp)
+  audio/audio.cpp audio/voice.cpp platform/discord.cpp)
 target_link_libraries(chicago_engine PUBLIC chicago_base SDL3::SDL3 Vulkan::Vulkan FMOD::Core Freetype::Freetype)
 target_link_libraries(chicago_engine PRIVATE opus)
 

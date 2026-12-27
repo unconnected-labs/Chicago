@@ -9,7 +9,7 @@ namespace chicago {
 enum Choice {
     kResolution, kFullscreen, kVsync, kResizable, kFpsLimit, kWater, kViewDistance, kPixel, kReelBars,
     kPunchable, kSprintToggle, kChalk, kChatFilter, kCatchBell, kMailClose, kAutoclick, kAltFont,
-    kInvert, kVoice, kVoiceMode, kVoiceReach, kChoiceCount
+    kInvert, kVoice, kVoiceMode, kVoiceReach, kDiscord, kChoiceCount
 };
 enum Slider { kMainVolume, kSfxVolume, kMusicVolume, kInstrumentVolume, kSensitivity, kVoiceVolume, kSliderCount };
 inline constexpr int kKeyCount = 22;
@@ -29,7 +29,7 @@ const std::array<Binding, kKeyCount>& bindings();
 
 struct Options {
     // selected item of each dropdown
-    std::array<int, kChoiceCount> choice{9, 0, 1, 0, 3, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0};
+    std::array<int, kChoiceCount> choice{9, 0, 1, 0, 3, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1};
     // volumes in percent (0 to 200), sensitivity 1 to 100
     std::array<int, kSliderCount> slider{70, 100, 100, 100, 50, 100};
     std::array<int, kKeyCount> keys;  // Godot 3 scancodes

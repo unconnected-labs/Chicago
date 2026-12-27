@@ -55,6 +55,9 @@ const ChoiceText& choice_text(int choice) {
          "Push to Talk sends your voice only while its key is held. Open Mic sends it whenever you make a sound."},
         {"Hear Voices: ", {"Nearby", "Everyone"}, "Hear Voices",
          "Nearby: voices fade with distance. Everyone: the whole area is as loud as standing beside you."},
+        {"Discord Status: ", {"Hidden", "Shown"}, "Discord Status",
+         "Shows on your Discord profile that you are playing, and whether you are at the menu, fishing, or fishing in the "
+         "rain. Hidden, the game never talks to Discord."},
     }};
     return all[choice];
 }
@@ -180,6 +183,9 @@ OptionsMenu::Layout OptionsMenu::layout() const {
         add(Row::Heading, 1, row);
         for (int c = kPunchable; c <= kAltFont; ++c)
             if (!thumbs_ || c != kSprintToggle) add(Row::Choice, c, row);  // no sprint key to toggle
+#ifndef __ANDROID__
+        add(Row::Choice, kDiscord, row);
+#endif
         add(Row::Gap, 0, 48);
     } else if (tab_ == 1) {
         add(Row::Slider, kSensitivity, slider_row);
