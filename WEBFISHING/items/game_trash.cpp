@@ -11,6 +11,9 @@ namespace {
 struct Bin { const char* zone; Vec3 at; };
 constexpr Bin kBins[]{{"main_zone", {24.787f, 3.25f, -13.043f}},
                       {"main_zone", {120.316f, -0.504f, -3.113f}},
+                      {"main_zone", {55.949f, 3.251f, -63.054f}},
+                      {"main_zone", {106.039f, 3.251f, -116.25f}},
+                      {"main_zone", {-17.507f, 8.251f, -26.597f}},
                       {"tutorial_zone", {301.832f, 0.228f, -392.387f}},
                       {"hub_building_zone", {136.900f, -0.756f, -411.099f}},
                       {"aquarium_zone", {-145.109f, 3.333f, -407.860f}},
