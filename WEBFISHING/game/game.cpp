@@ -139,6 +139,8 @@ void Game::enter(const std::string& name, VkExtent2D world_size) {
     camera_yaw_ = camera_pitch_ = yaw_ = accumulator_ = save_timer_ = 0;
     for (const NetPlayer& other : session_.players())
         others_[other.id] = {other.name, "", Appearance::from(other.cosmetics)};
+    // and what was already standing when we got here
+    for (const auto& [who, list] : session_.placed()) heard_props(who, list);
     anim_ = {};
     input_ = {};
     pile_batteries();

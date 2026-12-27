@@ -206,6 +206,7 @@ bool Session::start(unsigned short port, int connections) {
 void Session::leave() {
     wallet_ = {};
     host_props_ = {};
+    placed_.clear();
     puzzle_ = {};
     probe_.clear();
     peer_.reset();
@@ -917,7 +918,7 @@ void Session::from_client(std::uint64_t from, const std::string& type, const V& 
             // only what was let stand goes any further
             const V stands = referee_->placed(from);
             send_all(V::dictionary({{"type", "placed"}, {"id", std::int64_t(from)}, {"l", stands}}), true, from);
-            if (!dedicated_) out.push_back({NetEvent::Props, from, {}, stands});
+            if (!dedicated_) placed_[from] = stands, out.push_back({NetEvent::Props, from, {}, stands});
         }
     } else if (type == "state") {
         const V* data = message.find("data");
@@ -1021,7 +1022,8 @@ void Session::client_message(const V& message, std::vector<NetEvent>& out) {
     } else if (type == "bite") {
         if (const V* d = message.find("d")) out.push_back({NetEvent::Bite, host_id_, {}, *d});
     } else if (type == "placed") {
-        if (const V* list = message.find("l"); list && list->is_array()) out.push_back({NetEvent::Props, id, {}, *list});
+        if (const V* list = message.find("l"); list && list->is_array() && (placed_.size() < 64 || placed_.count(id)))
+            placed_[id] = *list, out.push_back({NetEvent::Props, id, {}, *list});
     } else if (type == "refused") {
         out.push_back({NetEvent::Refused, host_id_});
     } else if (type == "rolled") {
@@ -1081,6 +1083,7 @@ void Session::drop(std::uint64_t id, std::vector<NetEvent>& out) {
         tell_admins(V::dictionary({{"type", "settled"}, {"id", std::int64_t(id)}}));
     if (!std::erase_if(players_, [&](const NetPlayer& p) { return p.id == id; })) return;
     out.push_back({NetEvent::PlayerLeft, id});
+    placed_.erase(id);
     members_.erase(id);
     if (referee_) referee_->remove(id);
     if (mode_ != Mode::Hosting) return;

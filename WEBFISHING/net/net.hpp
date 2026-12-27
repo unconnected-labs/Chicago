@@ -165,6 +165,8 @@ public:
     unsigned short port() const { return port_; }
     std::uint64_t id() const { return id_; }
     const std::vector<NetPlayer>& players() const { return players_; }  // the others
+    // what each of them has put down. kept here for whoevers still loading in when it comes
+    const std::map<std::uint64_t, Variant>& placed() const { return placed_; }
     const std::vector<LobbyListing>& listings() const { return listings_; }
 
 private:
@@ -231,6 +233,7 @@ private:
     std::vector<LobbyListing> listings_;
     std::vector<NetEvent> queued_;
     std::unique_ptr<Referee> referee_;
+    std::map<std::uint64_t, Variant> placed_;
     Variant host_props_;  // the hosts own, for late comers
     WalletSent wallet_;  // what the host has heard of ours
     std::filesystem::path zones_;
