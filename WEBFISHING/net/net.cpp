@@ -878,7 +878,7 @@ void Session::host_message(std::uint64_t from, const V& message, std::vector<Net
 bool Session::allowed(std::uint64_t from, const std::string& type) {
     Member& m = members_[from];
     const bool ok = type == "state"  ? m.state.take(60)
-                    : type == "input" ? m.input.take(120)
+                    : type == "input" ? m.input.take(300)  // two keys a message, and a hiccup arrives all at once
                     : type == "chat"  ? m.chat.take(8)
                     : type == "mail"  ? m.mail.take(6)
                     : type == "chalk" ? m.chalk.take(60)

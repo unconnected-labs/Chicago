@@ -324,6 +324,7 @@ private:
 
     // what movement carries (sim.hpp), under the names the rest of the game uses
     Mover mover_;
+    void note_rollback(Vec3 from);
     Body& body_ = mover_.body;
     Vec3 &walk_ = mover_.walk, &dive_ = mover_.dive, &safe_ = mover_.safe;
     float yaw_ = 0, camera_yaw_ = 0, camera_pitch_ = 0, zoom_ = 5, arm_ = 5, fov_ = 50;

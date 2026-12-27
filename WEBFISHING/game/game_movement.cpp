@@ -1,4 +1,7 @@
 // walking, jumping, sliding, drowning and footsteps
+#include <ctime>
+#include <fstream>
+
 #include "game/game_internal.hpp"
 
 namespace chicago {
@@ -25,7 +28,7 @@ Moved Game::predict(MoveInput in) {
     const Moved moved = step_move(level_, mover_, in);
     if (predicting()) {
         history_.emplace_back(in, mover_);
-        if (history_.size() > 180) history_.pop_front();  // three seconds unanswered
+        if (history_.size() > 300) history_.pop_front();  // five seconds unanswered
         unsent_.push_back(in);
         if (unsent_.size() >= 2) send_keys();
     }
@@ -58,7 +61,25 @@ void Game::correct(const Variant& ack) {
         after = truth;
     }
     truth.safe = mover_.safe, truth.entry = mover_.entry, truth.drowned_at = mover_.drowned_at;
+    const Vec3 was = body_.position;
     mover_ = truth;
+    // the servers copy fell in and we didnt: thats a rollback, not a swim. no splash, no fade
+    const bool sunk = level_.transport.zone.empty() && drowned(level_, mover_);
+    if (sunk) {
+        respawn_mover(mover_);
+        respawned();
+    }
+    if (sunk || corrected_by_ > 1) note_rollback(was);
+}
+
+// big ones go in a file, so we can tell a bad jump from a bad connection
+void Game::note_rollback(Vec3 from) {
+    const std::filesystem::path file = saves_.general_path().parent_path() / "rollbacks.log";
+    std::error_code error;
+    if (std::filesystem::file_size(file, error) > 65536 && !error) std::filesystem::remove(file, error);
+    std::ofstream(file, std::ios::app) << std::time(nullptr) << ' ' << zone_ << " from " << from.x << ' ' << from.y << ' '
+                                       << from.z << " to " << body_.position.x << ' ' << body_.position.y << ' '
+                                       << body_.position.z << " keys unanswered " << replayed_ << '\n';
 }
 
 void Game::moved_to(const std::string& spawn, const Vec3* at) {

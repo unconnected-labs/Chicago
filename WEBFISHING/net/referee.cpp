@@ -14,7 +14,7 @@ namespace chicago {
 namespace {
 
 // ticks a second, a hair over 60 for clocks that differ
-constexpr float kRate = 60.6f, kBank = 90;
+constexpr float kRate = 60.6f, kBank = 240;  // 4 s of catching up after a bad connection
 
 bool plain(const std::string& name) {
     return !name.empty() && name.size() <= 32 &&
