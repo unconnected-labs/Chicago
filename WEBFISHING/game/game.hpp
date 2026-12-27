@@ -61,7 +61,7 @@ public:
     void leave();  // saves and unloads
     bool active() const { return active_; }
     // what the original told steam you were up to (#menu, #default, #rain)
-    const char* status() const { return !active_ ? "sitting at the main menu" : in_rain() ? "fishing in the rain" : "fishing at pawprint point"; }
+    const char* status() const { return !active_ ? "sitting at the main menu" : in_rain() ? "sloshing about in the rain" : "fishing at pawprint point"; }
 
     void set_hour(float ticks) { fixed_hour_ = ticks; }  // 0 to 24000, -1 the clock
     void hold(std::int64_t ref) { held_ref_ = ref; }
