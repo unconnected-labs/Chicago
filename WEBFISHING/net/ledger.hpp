@@ -39,6 +39,8 @@ public:
     bool refused(const std::string& cosmetic) const { return bad_cosmetics_.count(cosmetic) > 0; }
     std::int64_t money() const { return money_; }
     bool has(std::int64_t ref) const { return items_.count(ref) > 0; }
+    // theyve got something that places this prop
+    bool holds_prop(const std::string& code, const GameData& game) const;
 
 private:
     struct Item { std::string id; double size = 1; std::int64_t quality = 0, count = 1; bool here = true, used = false; };

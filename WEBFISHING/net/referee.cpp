@@ -191,7 +191,9 @@ void Referee::props(std::uint64_t id, const Variant& list) {
     if (found == players_.end()) return;
     Player& p = found->second;
     const std::vector<Prop> had = std::exchange(p.props, {});
+    const GameData* game = data();
     for (const Prop& q : read_props(list)) {
+        if (game && !p.ledger.holds_prop(q.code, *game)) continue;  // not theirs to put down
         // one already standing stays
         const bool stood = std::any_of(had.begin(), had.end(), [&](const Prop& o) {
             return o.code == q.code && o.zone == q.zone && near(o.at, q.at, 0.05f);

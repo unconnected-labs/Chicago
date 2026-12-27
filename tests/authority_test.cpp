@@ -151,6 +151,14 @@ int main() {
         Variant props = Variant::array();
         props.items().push_back(bucket);
         referee.props(1, props);
+        CHECK(referee.placed(1).items().empty());  // they dont have a bucket
+        Variant own = Variant::dictionary({{"id", "fish_trap"}, {"ref", std::int64_t(5)}, {"size", 1.0}, {"quality", std::int64_t(0)}});
+        Variant have = Variant::dictionary({{"money", std::int64_t(0)}, {"inventory", Variant::array()}});
+        have.find("inventory")->items().push_back(own);
+        WalletSent sent;
+        for (const Variant& m : wallet_changes(have, sent)) referee.wallet(1, m);
+        referee.props(1, props);
+        CHECK(referee.placed(1).items().size() == 1);
         referee.update(60);
         CHECK(referee.roll(1, buddy, {}) && !referee.roll(1, buddy, {}));
         CHECK(!referee.roll(1, Variant::dictionary({{"k", "dig"}, {"a", Variant::vector3(at.x + 50, at.y, at.z)}}), {}));
@@ -333,6 +341,13 @@ int main() {
         one.items() = {Variant("island_tiny"), Variant::vector3(flag.x, flag.y - 1, flag.z), Variant(0.0), Variant("main_zone")};
         Variant list = Variant::array();
         list.items().push_back(one);
+        owner.send_props(list);
+        both(10);
+        CHECK(!seen);  // no island, no flag
+        Variant have = Variant::dictionary({{"money", std::int64_t(0)}, {"inventory", Variant::array()}});
+        have.find("inventory")->items().push_back(Variant::dictionary(
+            {{"id", "prop_island_tiny"}, {"ref", std::int64_t(5)}, {"size", 1.0}, {"quality", std::int64_t(0)}}));
+        owner.send_wallet(have);
         owner.send_props(list);
         both(30);
         CHECK(seen);

@@ -54,6 +54,7 @@ void Game::stand_props() {
                                Variant(p.zone)};
                 list.items().push_back(one);
             }
+            tell_wallet();  // so it knows we have them
             session_.send_props(list);
         }
     } else {

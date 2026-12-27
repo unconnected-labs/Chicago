@@ -112,6 +112,15 @@ bool Ledger::send(const Variant& entry, const GameData& game) {
     return take_grant(item) || (!caught_only(game, item.id) && game.items.count(item.id));
 }
 
+bool Ledger::holds_prop(const std::string& code, const GameData& game) const {
+    return std::any_of(items_.begin(), items_.end(), [&](const auto& one) {
+        // portable bait is used up as it goes down
+        if (!one.second.here && code != "portable_bait") return false;
+        const auto item = game.items.find(one.second.id);
+        return item != game.items.end() && item->second.prop_code == code;
+    });
+}
+
 int Ledger::apply(const Variant& message, const GameData& game, const Prices& prices) {
     int refused = 0;
     const Variant* opening = message.find("o");
