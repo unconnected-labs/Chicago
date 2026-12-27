@@ -410,7 +410,7 @@ void Game::step() {
     }
     audio_.loop(slide_sound_, heard(12, 1), diving_ && body_.on_floor && !paused_);
     if (const int cue = bait_->step()) sound(cue > 0 ? sfxBoxOpen : sfxBoxClose, 0);
-    input_.busy = (paused_ || in_menu() || typing_ || shop_->is_open()) && state_ == State::Walking;
+    input_.busy = (paused_ || in_menu() || typing_ || shop_->is_open() || prop_menu_) && state_ == State::Walking;
     input_.slope_x = input_.slope_z = 0;
     if (body_.on_floor) level_.slope(body_.position - Vec3{0, kFeet, 0}, input_.slope_x, input_.slope_z);
     anim_.step(input_);
