@@ -131,6 +131,7 @@ void Game::move() {
             way = way + side * x - ahead * y;
             way.y += float(touch_->held(TouchPad::kJump)) - float(touch_->held(TouchPad::kSprint));
         }
+        way = way + side * pad_x_ - ahead * pad_y_;
         anchor_ = anchor_ + way * (pace * kStep);
         anchor_.x = std::clamp(anchor_.x, body_.position.x - 25, body_.position.x + 25);
         anchor_.y = std::clamp(anchor_.y, body_.position.y - 25, body_.position.y + 25);
@@ -151,6 +152,7 @@ void Game::move() {
             touch_->stick(x, y);
             direction = direction + side * x - forward * y;
         }
+        direction = direction + side * pad_x_ - forward * pad_y_;
     }
     // Drunk: now and then the feet go their own way, and at the worst they trip
     const int tier = drunk_tier();

@@ -27,6 +27,7 @@ struct Rect {
 // whether the left button, or the finger standing in for it, is down
 bool pointer_down();
 void set_finger_pointer(bool down);  // from then on, a finger is the mouse
+void release_finger_pointer(bool down, bool finger);  // a controller is done with it
 
 // a rectangle in virtual units as a quad in window pixels
 Quad box_quad(TextureId texture, Rect rect, float scale);

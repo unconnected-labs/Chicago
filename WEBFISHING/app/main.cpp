@@ -28,6 +28,7 @@
 #include "app/transition.hpp"
 #include "audio/audio.hpp"
 #include "game/game.hpp"
+#include "game/pad.hpp"
 #include "app/keys.hpp"
 #include "menus/lobby_menu.hpp"
 #include "menus/menu.hpp"
@@ -83,6 +84,8 @@ struct SdlSession {
         SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
         SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");  // back is escape
         if (!SDL_Init(SDL_INIT_VIDEO)) throw std::runtime_error(SDL_GetError());
+        // no controllers is no reason not to start
+        if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) SDL_Log("controllers: %s", SDL_GetError());
     }
     ~SdlSession() { SDL_Quit(); }
 };
@@ -478,15 +481,21 @@ int run(int argc, char** argv) {
     bool awake = true;
 #endif
     SDL_AddEventWatch(put_away, &away);
+    Gamepad pad(play, options);
+    // a controllers pointer is drawn here: the systems own cant be moved by it everywhere
+    const TextureId pad_cursor = cursor_image ? renderer.load_png(ui + "cursor.png") : Renderer::kWhite;
+    bool cursor_hidden = false, pad_pointing = false;
     while (running) {
         const Uint64 frame_start = SDL_GetTicksNS();
         for (SDL_Event event; SDL_PollEvent(&event);) {
             if (event.type == SDL_EVENT_QUIT) running = false;
 #ifdef __ANDROID__
             if (event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_MOTION ||
-                event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_DID_ENTER_FOREGROUND)
+                event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_DID_ENTER_FOREGROUND ||
+                event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || pad.clicking())
                 touched = SDL_GetTicks();
 #endif
+            pad.event(event);
             int wide = 0, tall = 0, pw = 0, ph = 0;
             SDL_GetWindowSize(window.get(), &wide, &tall);
             SDL_GetWindowSizeInPixels(window.get(), &pw, &ph);
@@ -571,6 +580,9 @@ int run(int argc, char** argv) {
                 if (left_down) settings.press(in_x(event.button.x), in_y(event.button.y));
                 if (left_up) settings.release(in_x(event.button.x), in_y(event.button.y));
                 if (event.type == SDL_EVENT_TEXT_INPUT) settings.text_input(event.text.text);
+                if (event.type == SDL_EVENT_KEY_DOWN && event.key.which == Gamepad::kId &&
+                    event.key.key == SDLK_ESCAPE)
+                    settings.back();
             } else if (play.active()) {
                 play.event(event);
             } else if (lobby.is_open()) {
@@ -603,7 +615,9 @@ int run(int argc, char** argv) {
                 if (settings.is_open()) settings.wheel(in_x(event.wheel.mouse_x), in_y(event.wheel.mouse_y), steps);
                 else if (lobby.is_open() && !play.active()) lobby.wheel(steps);
             }
-            if (event.type == SDL_EVENT_KEY_DOWN && settings.wants_text()) {
+            if (event.type == SDL_EVENT_KEY_DOWN && event.key.which == Gamepad::kId) {
+                // not a key to bind or type with
+            } else if (event.type == SDL_EVENT_KEY_DOWN && settings.wants_text()) {
                 settings.edit_key(int(event.key.key));
             } else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && settings.is_open()) {
                 // the unshifted symbol of the key, as Godot names it
@@ -721,6 +735,18 @@ int run(int argc, char** argv) {
         fog_begin += (options.fog_begin() - fog_begin) * ease;
         fog_end += (options.fog_end() - fog_end) * ease;
         if (!play.active()) renderer.set_world_fog(fog_begin, fog_end);
+        // widgets that look for a held mouse themselves must see the controllers
+        if (pad.active()) set_finger_pointer(pad.clicking()), pad_pointing = true;
+        else if (std::exchange(pad_pointing, false)) release_finger_pointer(pointer.used && pointer.down, pointer.used);
+        {
+            int across = 0, down = 0;
+            SDL_GetWindowSize(window.get(), &across, &down);
+            pad.update(dt, float(across), float(down));
+        }
+        if (pad.active() != cursor_hidden) {
+            cursor_hidden = pad.active();
+            cursor_hidden ? SDL_HideCursor() : SDL_ShowCursor();
+        }
         const bool capture_mouse = play.wants_mouse_capture() && !capture_path;
         if (capture_mouse != SDL_GetWindowRelativeMouseMode(window.get()))
             SDL_SetWindowRelativeMouseMode(window.get(), capture_mouse);
@@ -739,6 +765,10 @@ int run(int argc, char** argv) {
             if (pointer.used) {
                 x = pointer.down ? pointer.x : -1, y = pointer.down ? pointer.y : -1;
                 buttons = pointer.down ? SDL_BUTTON_LMASK : 0;
+            }
+            if (pad.active() && !capture_path) {
+                x = pad.x(), y = pad.y();
+                buttons = pad.clicking() ? SDL_BUTTON_LMASK : 0;
             }
             const float step = capture_path ? std::max(0.0f, capture_time - splash.total()) : dt;
             const float mouse_x = capture_path ? capture_x : x, mouse_y = capture_path ? capture_y : y;
@@ -771,6 +801,7 @@ int run(int argc, char** argv) {
             float pointer_x = 0, pointer_y = 0;
             bool held = SDL_GetMouseState(&pointer_x, &pointer_y) & SDL_BUTTON_LMASK;
             if (pointer.used) pointer_x = pointer.x, pointer_y = pointer.y, held = pointer.down;
+            if (pad.active()) pointer_x = pad.x(), pointer_y = pad.y(), held = pad.clicking();
             loading.draw(quads, std::min(pixels_w / 1920.0f, pixels_h / 1080.0f) * (ui_zoom > 1 ? 1.7f : 1.0f), float(screen.width),
                          float(screen.height), !session.hosting(), pointer_x, pointer_y, held);
             window_draw(settings, quads);
@@ -788,6 +819,13 @@ int run(int argc, char** argv) {
                              kNavy, 1.0f, splash.circle()});
 
         if (splash.phase() >= Splash::Phase::Reveal) save_menu.draw_saving_icon(quads);
+        if (cursor_image && pad.cursor_shown() && splash.phase() >= Splash::Phase::Reveal) {
+            int across = 0, down = 0;
+            SDL_GetWindowSize(window.get(), &across, &down);
+            const float dense = float(pixels_w) / float(std::max(across, 1));
+            quads.push_back({pad_cursor, pad.x() * dense, pad.y() * dense, float(cursor_image->w) * dense,
+                             float(cursor_image->h) * dense});
+        }
 
         renderer.draw(kNavy, quads, capture_path);
         if (capture_path) running = false;

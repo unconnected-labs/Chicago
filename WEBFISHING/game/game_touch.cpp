@@ -8,6 +8,33 @@ bool Game::walking_controls() const {
            !bait_->is_open();
 }
 
+bool Game::pad_walking() const {
+    // reeling is all pointing and clicking
+    return active_ && walking_controls() && state_ != State::Reeling;
+}
+
+void Game::pad_look(float yaw, float pitch) {
+    if (doors_.busy()) return;
+    if (!eyes_on_line()) camera_yaw_ -= yaw;
+    camera_pitch_ = std::clamp(camera_pitch_ - pitch, -80 * kPi / 180, 80 * kPi / 180);
+}
+
+void Game::pad_hotbar(int way) {
+    const Variant* hotbar = saves_.player().find("hotbar");
+    if (!hotbar) return;
+    std::int64_t at_slot[5]{};
+    for (const auto& [key, value] : hotbar->pairs())
+        if (key.as_int() >= 0 && key.as_int() < 5) at_slot[key.as_int()] = value.as_int();
+    const std::int64_t now = equip_timer_ > 0 ? next_ref_ : held_ref_;
+    int from = way > 0 ? -1 : 5;
+    for (int i = 0; i < 5; ++i)
+        if (at_slot[i] != 0 && at_slot[i] == now) from = i;
+    for (int step = 1; step <= 5; ++step) {
+        const int slot = ((from + way * step) % 5 + 5) % 5;
+        if (at_slot[slot] != 0 && at_slot[slot] != now) return hold_slot(slot);
+    }
+}
+
 bool Game::sprinting() const { return held("move_sprint") || (touch_ && touch_->running()); }
 
 // 0 meows, 1 hisses, 2 purrs: by the keys held, or by what is switched on

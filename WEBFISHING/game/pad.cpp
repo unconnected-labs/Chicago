@@ -1,0 +1,219 @@
+#include "game/pad.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "app/keys.hpp"
+#include "game/game.hpp"
+#include "menus/options.hpp"
+
+namespace chicago {
+namespace {
+
+// the triggers are sticks to SDL, buttons to us
+constexpr int kLeftTrigger = 100, kRightTrigger = 101;
+constexpr float kDead = 0.2f;
+
+// a stick, -1 to 1 each way, nothing while it only drifts
+void stick(SDL_Gamepad* pad, SDL_GamepadAxis across, SDL_GamepadAxis down, float& x, float& y) {
+    const float ax = float(SDL_GetGamepadAxis(pad, across)) / 32767, ay = float(SDL_GetGamepadAxis(pad, down)) / 32767;
+    const float far = std::hypot(ax, ay);
+    if (far < kDead) return;
+    const float part = std::min((far - kDead) / (1 - kDead), 1.0f) / far;
+    x += ax * part, y += ay * part;
+}
+
+}  // namespace
+
+Gamepad::~Gamepad() {
+    for (const auto& [id, pad] : pads_) SDL_CloseGamepad(pad);
+}
+
+bool Gamepad::walking() const { return play_.pad_walking(); }
+
+SDL_Scancode Gamepad::bound(const char* action) const {
+    for (int i = 0; i < kKeyCount; ++i) {
+        if (std::strcmp(bindings()[std::size_t(i)].action, action) != 0) continue;
+        for (int code = 1; code < SDL_SCANCODE_COUNT; ++code)
+            if (godot_scancode(SDL_GetKeyFromScancode(SDL_Scancode(code), SDL_KMOD_NONE, false)) ==
+                options_.keys[std::size_t(i)])
+                return SDL_Scancode(code);
+    }
+    return SDL_SCANCODE_UNKNOWN;
+}
+
+void Gamepad::send_key(SDL_Scancode code, bool down) {
+    SDL_Event e{};
+    e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+    e.key.which = kId;
+    e.key.scancode = code;
+    e.key.key = SDL_GetKeyFromScancode(code, SDL_KMOD_NONE, false);
+    e.key.down = down;
+    SDL_PushEvent(&e);
+}
+
+void Gamepad::send_mouse(Uint8 which, bool down) {
+    SDL_Event e{};
+    e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+    e.button.which = kId;
+    e.button.button = which;
+    e.button.down = down;
+    e.button.x = x_, e.button.y = y_;
+    SDL_PushEvent(&e);
+}
+
+void Gamepad::send_wheel(float steps) {
+    SDL_Event e{};
+    e.type = SDL_EVENT_MOUSE_WHEEL;
+    e.wheel.which = kId;
+    e.wheel.y = steps;
+    e.wheel.mouse_x = x_, e.wheel.mouse_y = y_;
+    SDL_PushEvent(&e);
+}
+
+void Gamepad::send_motion(float rel_x, float rel_y) {
+    SDL_Event e{};
+    e.type = SDL_EVENT_MOUSE_MOTION;
+    e.motion.which = kId;
+    e.motion.state = left_ > 0 ? SDL_BUTTON_LMASK : 0;
+    e.motion.x = x_, e.motion.y = y_;
+    e.motion.xrel = rel_x, e.motion.yrel = rel_y;
+    SDL_PushEvent(&e);
+}
+
+// what a button does just now, and what it will have to let go of
+Gamepad::Held Gamepad::press(int which) {
+    const bool walk = walking();
+    auto key = [&](SDL_Scancode code) {
+        if (code != SDL_SCANCODE_UNKNOWN) send_key(code, true);
+        return Held{code, 0};
+    };
+    auto click = [&](Uint8 mouse) {
+        if (mouse == SDL_BUTTON_LEFT) ++left_;
+        send_mouse(mouse, true);
+        return Held{SDL_SCANCODE_UNKNOWN, mouse};
+    };
+    switch (which) {
+    case SDL_GAMEPAD_BUTTON_SOUTH: return walk ? key(bound("move_jump")) : click(SDL_BUTTON_LEFT);
+    case SDL_GAMEPAD_BUTTON_EAST: return key(walk ? bound("move_sneak") : SDL_SCANCODE_ESCAPE);
+    case SDL_GAMEPAD_BUTTON_WEST: return walk ? key(bound("interact")) : click(SDL_BUTTON_RIGHT);
+    case SDL_GAMEPAD_BUTTON_NORTH: return key(SDL_SCANCODE_TAB);  // the backpack
+    case SDL_GAMEPAD_BUTTON_START: return key(SDL_SCANCODE_ESCAPE);
+    case SDL_GAMEPAD_BUTTON_BACK: return key(bound("chicago_talk"));
+    case SDL_GAMEPAD_BUTTON_LEFT_STICK: return key(bound("move_sprint"));
+    case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return walk ? key(SDL_SCANCODE_F5) : Held{};  // first person
+    case SDL_GAMEPAD_BUTTON_DPAD_UP: return key(SDL_SCANCODE_C);     // the emote wheel, held
+    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return key(SDL_SCANCODE_B);   // the tacklebox
+    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return key(bound("bark"));
+    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return key(SDL_SCANCODE_V);  // props
+    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
+    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: {
+        const int way = which == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER ? -1 : 1;
+        if (walk) play_.pad_hotbar(way);
+        else send_wheel(float(-way));
+        return {};
+    }
+    case kRightTrigger: return click(SDL_BUTTON_LEFT);  // cast and reel
+    case kLeftTrigger: return walk ? key(bound("move_sprint")) : click(SDL_BUTTON_RIGHT);
+    default: return {};
+    }
+}
+
+void Gamepad::button(int which, bool down) {
+    const auto found = held_.find(which);
+    if (down) {
+        if (found != held_.end()) return;
+        active_ = true;
+        held_[which] = press(which);
+        return;
+    }
+    if (found == held_.end()) return;
+    const Held was = found->second;
+    held_.erase(found);
+    if (was.key != SDL_SCANCODE_UNKNOWN) send_key(was.key, false);
+    if (was.mouse) {
+        if (was.mouse == SDL_BUTTON_LEFT) left_ = std::max(left_ - 1, 0);
+        send_mouse(was.mouse, false);
+    }
+}
+
+void Gamepad::let_go() {
+    while (!held_.empty()) button(held_.begin()->first, false);
+    play_.pad_move(0, 0);
+}
+
+void Gamepad::event(const SDL_Event& event) {
+    switch (event.type) {
+    case SDL_EVENT_GAMEPAD_ADDED:
+        if (SDL_Gamepad* pad = SDL_OpenGamepad(event.gdevice.which)) pads_[event.gdevice.which] = pad;
+        break;
+    case SDL_EVENT_GAMEPAD_REMOVED:
+        if (const auto found = pads_.find(event.gdevice.which); found != pads_.end()) {
+            let_go();
+            SDL_CloseGamepad(found->second);
+            pads_.erase(found);
+            active_ = false;
+        }
+        break;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP: button(event.gbutton.button, event.gbutton.down); break;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+        const bool left = event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER;
+        if (!left && event.gaxis.axis != SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) break;
+        // further in to press than to let go, so it dont chatter
+        const int which = left ? kLeftTrigger : kRightTrigger;
+        if (event.gaxis.value > 16000) button(which, true);
+        else if (event.gaxis.value < 9000) button(which, false);
+        break;
+    }
+    case SDL_EVENT_WINDOW_FOCUS_LOST: let_go(); break;
+    case SDL_EVENT_MOUSE_MOTION:
+        if (event.motion.which != kId) active_ = false;
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        if (event.button.which != kId) active_ = false;
+        else if (event.button.button == SDL_BUTTON_LEFT) down_ = event.button.down;
+        break;
+    default: break;
+    }
+}
+
+void Gamepad::update(float dt, float wide, float tall) {
+    float lx = 0, ly = 0, rx = 0, ry = 0;
+    for (const auto& [id, pad] : pads_) {
+        stick(pad, SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY, lx, ly);
+        stick(pad, SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY, rx, ry);
+    }
+    if (lx != 0 || ly != 0 || rx != 0 || ry != 0) active_ = true;
+    if (wide != wide_ || tall != tall_) wide_ = wide, tall_ = tall, x_ = wide / 2, y_ = tall / 2;
+    play_.pad_move(0, 0);
+    if (!active_) return;
+
+    if (play_.pad_wheel()) {
+        // the emote wheel: either stick points at a square
+        x_ = wide / 2 + std::clamp(lx + rx, -1.0f, 1.0f) * tall * 0.22f;
+        y_ = tall / 2 + std::clamp(ly + ry, -1.0f, 1.0f) * tall * 0.22f;
+    } else if (walking()) {
+        x_ = wide / 2, y_ = tall / 2;  // where clicks go, and where a menu finds the pointer
+        play_.pad_move(lx, ly);
+        const float usual = float(Options{}.slider[kSensitivity]);
+        const float turn = 2.8f * dt * float(options_.slider[kSensitivity]) / std::max(usual, 1.0f);
+        const int invert = options_.choice[kInvert];
+        // squared: fine aim near the middle, quick at the rim
+        const float far = std::hypot(rx, ry);
+        play_.pad_look(rx * far * turn * (invert == 1 || invert == 3 ? -1.0f : 1.0f),
+                       ry * far * turn * (invert >= 2 ? -1.0f : 1.0f));
+    } else {
+        const float speed = tall * 1.2f * dt * std::hypot(lx, ly);
+        const float was_x = x_, was_y = y_;
+        x_ = std::clamp(x_ + lx * speed, 0.0f, wide - 1), y_ = std::clamp(y_ + ly * speed, 0.0f, tall - 1);
+        if (x_ != was_x || y_ != was_y) send_motion(x_ - was_x, y_ - was_y);
+        // the right one scrolls
+        wheel_wait_ -= dt;
+        if (std::abs(ry) > 0.5f && wheel_wait_ <= 0) send_wheel(ry > 0 ? -1.0f : 1.0f), wheel_wait_ = 0.14f;
+    }
+}
+
+}  // namespace chicago

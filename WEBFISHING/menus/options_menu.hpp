@@ -32,6 +32,7 @@ public:
     void release(float mouse_x, float mouse_y);
     void wheel(float mouse_x, float mouse_y, float steps);  // steps > 0: up
     void key(int godot_scancode);
+    void back();  // a controllers B: out of the list, then out
     // ours: the player's name, which Steam gave the original
     void set_name(std::string* name, std::function<void()> changed) { name_ = name, renamed_ = std::move(changed); }
     bool wants_text() const { return open_ && naming_; }

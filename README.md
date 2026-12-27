@@ -21,9 +21,30 @@ basically webfishing but without godot. c++20, vulkan (with opengl for the older
 - better movement on slopes
 - first person and freecam
 - touch controls for android
+- controller support (the original has none)
 - imports your orignal saves
 - vulkan and opengl
 - texture packs and lua mods, see [modding/MODDING.md](modding/MODDING.md)
+
+## controller
+
+sticks walk and look. in menus and while reeling the left one is a mouse and the right one scrolls.
+
+| button | walking | menus |
+|---|---|---|
+| A | jump | click |
+| B | sneak | back |
+| X | interact | right click |
+| Y | backpack | close backpack |
+| RT | cast | click |
+| LT / left stick click | sprint | right click |
+| LB / RB | hotbar | scroll |
+| right stick click | first person | |
+| d-pad | up: emotes, down: tacklebox, left: bark, right: props | |
+| start | pause | back |
+| back | push to talk | |
+
+there's no on screen keyboard, so typing still needs a real one.
 
 ## you need the game
 

@@ -76,6 +76,12 @@ public:
     void draw(std::vector<Quad>& out);
 
     bool wants_mouse_capture() const;
+    // for a controller (game/pad.cpp)
+    bool pad_walking() const;  // sticks walk and look. else one is a mouse
+    bool pad_wheel() const { return active_ && wheel_; }
+    void pad_move(float x, float y) { pad_x_ = x, pad_y_ = y; }
+    void pad_look(float yaw, float pitch);
+    void pad_hotbar(int way);  // the next filled slot, either way
     bool wants_text() const {
         return active_ && (typing_ || labeler_->is_open() ||
                            (backpack_->is_open() && backpack_->tab() == Backpack::Letters && letters_->writing()));
@@ -521,6 +527,7 @@ private:
     bool holdable(float x, float y);
     void click_at(float x, float y, std::uint8_t button);
     void toggle_freecam();
+    float pad_x_ = 0, pad_y_ = 0;  // a controllers left stick
     bool sprinting() const;  // the key, or the stick pushed to its rim
     void act(bool down);
     void pause_action(PauseMenu::Action action);

@@ -19,6 +19,8 @@ bool pointer_down() {
 
 void set_finger_pointer(bool down) { finger_pointer = down; }
 
+void release_finger_pointer(bool down, bool finger) { finger_pointer = finger ? int(down) : -1; }
+
 Quad box_quad(TextureId texture, Rect r, float scale) {
     const float x = std::round(r.x * scale), y = std::round(r.y * scale);
     return {texture, x, y, std::round((r.x + r.w) * scale) - x, std::round((r.y + r.h) * scale) - y};

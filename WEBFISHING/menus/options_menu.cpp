@@ -498,6 +498,12 @@ void OptionsMenu::key(int scancode) {
     if (open_ && !confirming_) remap_.key(scancode);
 }
 
+void OptionsMenu::back() {
+    if (!open_ || confirming_) return;
+    if (dropdown_ >= 0) dropdown_ = -1;
+    else end_naming(), open_ = false;
+}
+
 void OptionsMenu::reset() {
     const Options defaults;
     selected_.choice = defaults.choice;

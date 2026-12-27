@@ -20,7 +20,7 @@ endif()
 
 add_library(webfishing_game STATIC
   game/game.cpp game/game_input.cpp game/game_movement.cpp game/game_view.cpp game/game_rank.cpp game/game_touch.cpp game/game_effects.cpp
-  game/game_social.cpp game/game_voice.cpp game/events.cpp
+  game/game_social.cpp game/game_voice.cpp game/events.cpp game/pad.cpp
   player/character.cpp player/extras.cpp player/packs.cpp items/game_skate.cpp
   items/game_items.cpp items/game_props.cpp items/game_buddies.cpp items/game_lantern.cpp items/game_detect.cpp items/game_trash.cpp
   items/scratch.cpp items/labeler.cpp items/letters.cpp items/guitar.cpp
