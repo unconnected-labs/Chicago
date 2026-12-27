@@ -69,8 +69,21 @@ void draw_tooltip(std::vector<Quad>& out, const Font& font, const std::string& h
         at += font.width(grade) + font.width(" ") + 4;
     }
     font.draw(out, header, at * scale, (y + 16) * scale, kBrown);
-    for (std::size_t i = 0; i < lines.size(); ++i)
-        font.draw(out, lines[i], (x + 16) * scale, (y + 52 + i * font.height()) * scale, kTan);
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        // a line starting with \1 to \6 has what comes before the colon in that qualitys colour
+        std::string text = lines[i];
+        float left = x + 16;
+        const float top = (y + 52 + i * font.height()) * scale;
+        if (!text.empty() && text[0] >= 1 && text[0] <= 6) {
+            const int grade = std::max(text[0] - 1, 1);  // normal wears shinings tan
+            const std::size_t colon = std::min(text.find(':'), text.size());
+            const std::string name = text.substr(1, colon ? colon - 1 : 0);
+            font.draw(out, name, left * scale, top, kQualityColors[grade]);
+            left += font.width(name);
+            text.erase(0, colon);
+        }
+        font.draw(out, text, left * scale, top, kTan);
+    }
     if (!footer.empty())
         font.draw(out, footer, (x + 16) * scale, (y + 52 + lines.size() * font.height()) * scale,
                   rgb(0.643f, 0.667f, 0.224f));

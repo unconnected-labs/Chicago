@@ -849,8 +849,8 @@ void Backpack::draw(std::vector<Quad>& out, const Variant& player, const GameDat
             const std::string where = journal_ == "lake" ? "FRESHWATER" : journal_ == "ocean" ? "SALTWATER" : "MISC";
             tip_head = "Journal Progress";
             tip_body = "Progress for " + where + ": ";
-            for (int q = 0; q < 6; ++q)
-                tip_body += "\n" + std::string(kTitles[q]) + ": " + std::to_string(caught[q]) + "/" +
+            for (int q = 0; q < 6; ++q)  // the grades name in its colour
+                tip_body += "\n" + std::string(1, char(1 + q)) + kTitles[q] + ": " + std::to_string(caught[q]) + "/" +
                             std::to_string(total) + "(" + std::to_string(caught[q] * 100 / total) + "%)";
         }
     }
