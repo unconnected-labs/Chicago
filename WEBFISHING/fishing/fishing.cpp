@@ -366,11 +366,9 @@ int sell_all(Variant& player, const GameData& game, int& earned) {
     return sold;
 }
 
-bool use_bait(Variant& player) {
-    const Variant* selected = player.find("bait_selected");
+bool use_bait(Variant& player, const std::string& bait) {
     Variant* stock = player.find("bait_inv");
-    if (!selected || !stock) return false;
-    const std::string bait = selected->as_string();
+    if (!stock) return false;
     Variant* count = stock->find(bait);
     if (bait.empty() || !count || count->as_int() <= 0) return false;
     stock->set(bait, count->as_int() - 1);
@@ -400,11 +398,12 @@ Reel::Reel(float d, int damage, std::mt19937& random, float rod_speed, bool pati
 void Reel::step(bool held, bool clicked) {
     reeling_ = false;
     if (over_) return;
-    if (waiting_) {
-        waiting_ = !clicked;
-        return;
-    }
     if (countdown_ > 0) {
+        // patient lure: the panel comes in, then the 3 2 1 waits for a click
+        if (waiting_ && countdown_ == 72) {
+            waiting_ = !clicked;
+            return;
+        }
         --countdown_;
         return;
     }

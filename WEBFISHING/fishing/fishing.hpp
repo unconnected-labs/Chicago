@@ -86,8 +86,10 @@ int sell_one(Variant& player, const GameData& game, std::int64_t ref);
 std::vector<std::int64_t> sellable(const Variant& player, const GameData& game);
 // "Sell all", returns how many items went
 int sell_all(Variant& player, const GameData& game, int& earned);
-// takes one of the selected bait
-bool use_bait(Variant& player);
+// takes one of that bait
+bool use_bait(Variant& player, const std::string& bait);
+// what a challenge lure star pays for that catch
+int star_worth(const GameData& game, const std::string& id, int quality);
 
 // the reeling minigame: hold to reel, click to break the yank spots
 class Reel {

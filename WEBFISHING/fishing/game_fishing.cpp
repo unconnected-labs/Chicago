@@ -51,9 +51,10 @@ float Game::reel_speed() const {
     constexpr float kSpeed[]{0, 0.1f, 0.24f, 0.4f, 0.7f, 1};
     const Variant* v = saves_.player().find("rod_speed");
     float speed = kSpeed[std::clamp<std::int64_t>(v ? v->as_int() : 0, 0, 5)];
-    if (lure_ == "quick") speed = (1 + speed) * 1.25f - 1;
-    // fishing3.gd: (reel_mult + speed) * reel_mult
-    return (brew_.reel + speed) * brew_.reel - 1;
+    // fishing3.gd: (reel_mult + speed), quick jig on top of that, then reel_mult again
+    float mult = brew_.reel + speed;
+    if (lure_ == "quick") mult *= 1.25f;
+    return mult * brew_.reel - 1;
 }
 
 void Game::end_fishing() {
@@ -67,6 +68,9 @@ void Game::end_fishing() {
 }
 
 void Game::cast() {
+    // whats on the line is whatever was picked when it went out
+    const Rig picked = picked_rig();
+    cast_bait_ = picked.bait, cast_lure_ = picked.lure;
     cast_reach_ = std::clamp(float(hold_) * 0.06f, 1.5f, 9.0f);
     bobber_ = body_.position + Vec3{-std::sin(yaw_), 0, -std::cos(yaw_)} * cast_reach_;
     // the preview ray of player.gd: straight down from 10 m above
@@ -92,6 +96,13 @@ void Game::cast() {
 }
 
 Rig Game::rig() const {
+    Rig r = picked_rig();
+    if (state_ == State::Cast || state_ == State::Waiting || state_ == State::Bite || state_ == State::Reeling)
+        r.bait = cast_bait_, r.lure = cast_lure_;
+    return r;
+}
+
+Rig Game::picked_rig() const {
     Rig r;
     const Variant* selected = saves_.player().find("bait_selected");
     r.bait = selected ? selected->as_string() : "";
@@ -118,7 +129,7 @@ void Game::hooked(const Bite& bite) {
     lure_ = rig().lure;
     if (options_.choice[kCatchBell]) sound(sfxBell, -16);
     if (bite.baits == 0) notify("The Efficient Lure saved your bait!");
-    for (int i = 0; i < bite.baits; ++i) use_bait(saves_.player());
+    for (int i = 0; i < bite.baits; ++i) use_bait(saves_.player(), cast_bait_);
     if (bite.baits == 2) notify("Your lure used extra bait...");
     if (bite.baits == 3) notify("Your golden lure used extra bait...");
     if (const Spot* spot = spot_at(bobber_)) wipe(spot->at);

@@ -667,6 +667,10 @@ private:
     void tell_wallet();  // the server keeps its own count of our stuff
     bool remote() const { return session_.active() && !session_.hosting(); }
     Rig rig() const;
+    Rig picked_rig() const;  // whats selected right now
+    std::string cast_bait_, cast_lure_;
+    int my_cloud_ = 0;  // frames your shower lure cloud has left
+    void pop_star(float x, float y);
     void hooked(const Bite& bite);
     void tell_line();
     void rolled(const Variant& answer);
