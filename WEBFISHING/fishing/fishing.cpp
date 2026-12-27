@@ -209,6 +209,8 @@ int item_worth(const GameData& game, const Variant& entry) {
 }
 
 void unlock_cosmetic(Variant& player, const std::string& id) {
+    // already theirs: not new again (_unlock_cosmetic)
+    if (const Variant* have = player.find("cosmetics_unlocked"); have && have->contains(id)) return;
     for (const char* key : {"cosmetics_unlocked", "new_cosmetics"}) {
         Variant& list = child(player, key, Variant::array());
         if (!list.contains(id)) list.items().emplace_back(id);
