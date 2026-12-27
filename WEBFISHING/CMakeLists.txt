@@ -31,8 +31,8 @@ add_library(webfishing_game STATIC
   save/saves.cpp
   app/loading.cpp app/install.cpp)
 target_link_libraries(webfishing_game PUBLIC chicago_engine webfishing_net)
-# searched after the game's own folder
-target_include_directories(webfishing_game PRIVATE "${PROJECT_SOURCE_DIR}/stubs")
+# the games folder has to come first or the placeholders win over the real models
+target_include_directories(webfishing_game PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/stubs")
 
 if(ANDROID)  # SDL's Java side loads the game as libmain.so
   add_library(webfishing SHARED app/main.cpp)
