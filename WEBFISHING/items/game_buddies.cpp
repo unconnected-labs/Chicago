@@ -68,7 +68,8 @@ void Game::step_buddies() {
                                                     {"o", std::int64_t(ocean)}, {"r", std::int64_t(p.ref)}}));
             continue;
         }
-        if (!roll_buddy(saves_.game(), ocean ? "ocean" : "lake", stat("buddy_level"), random_, p.fish)) continue;
+        if (!roll_buddy(saves_.game(), ocean ? "ocean" : "lake", stat("buddy_level"), random_, p.fish, day_phase(day_ticks())))
+            continue;
         p.has_fish = true;
         notify("one of your buddies caught something!");
     }

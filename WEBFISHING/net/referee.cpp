@@ -403,6 +403,7 @@ std::vector<std::pair<std::uint64_t, Variant>> Referee::fish(float dt, const std
         const GameData* game = data();
         if (!level || !game) continue;
         Bite bite;
+        p.rig.phase = phase_;
         if (!roll_bite(*game, p.rig, *level, p.bobber, p.mover.body.position, spots_in(spots, p.zone),
                        p.failed, random_, bite))
             continue;
@@ -491,7 +492,7 @@ std::optional<Variant> Referee::roll(std::uint64_t id, const Variant& ask, const
         Catch fish;
         if (!level || !ocean || !ref || !take(p.buddies) ||
             !roll_buddy(*game, ocean->as_int() != 0 ? "ocean" : "lake",
-                        int(std::clamp<std::int64_t>(level->as_int(), 0, p.ledger.buddy_level())), random_, fish))
+                        int(std::clamp<std::int64_t>(level->as_int(), 0, p.ledger.buddy_level())), random_, fish, phase_))
             return std::nullopt;
         p.ledger.grant_catch(*game, fish.id, fish.size, fish.quality, fish.xp);
         p.ledger.caught(*game, fish, false);

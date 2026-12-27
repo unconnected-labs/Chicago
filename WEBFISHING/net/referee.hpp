@@ -50,7 +50,7 @@ public:
     void spent(std::uint64_t id, std::int64_t serial);  // a scratched ticket, never again
     void threw(std::uint64_t id, int punches);
     // the day's clock, for the night quests
-    void set_time(float ticks) { dark_ = ticks > 11800 && ticks < 23600; }
+    void set_time(float ticks) { dark_ = ticks > 11800 && ticks < 23600, phase_ = day_phase(ticks); }
     // a line in the water, or pulled out of it
     void line(std::uint64_t id, const Variant& message);
     bool anyone_fishing() const {
@@ -128,6 +128,7 @@ private:
     std::optional<GameData> data_;
     Prices prices_;
     bool no_data_ = false, dark_ = false;
+    int phase_ = -1;
     std::mt19937 random_{std::random_device{}()};
 };
 

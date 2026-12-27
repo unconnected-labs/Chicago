@@ -264,6 +264,36 @@ int main() {
         CHECK(books.money() == save.find("money")->as_int());
         std::printf("honest: %d claims, %d refused, level %d\n", claims, refused, books.level());
     }
+    // catfish come out at night, perch by day
+    {
+        const GameData game = load_game_data(zones.parent_path().parent_path());
+        CHECK(day_phase(6000) == kByDay && day_phase(12200) == kTwilight && day_phase(18000) == kByNight);
+        auto seen = [&](const char* id, int phase) {
+            std::mt19937 dice(3);
+            Cast cast;
+            cast.table = "lake", cast.bait = "gildedworm", cast.junk = 0, cast.phase = phase;
+            int n = 0;
+            Catch c;
+            for (int i = 0; i < 4000; ++i) n += roll_catch(game, cast, dice, c) && c.id == id;
+            return n;
+        };
+        CHECK(seen("fish_lake_catfish", kByNight) * 2 > seen("fish_lake_catfish", kByDay) * 3);
+        CHECK(seen("fish_lake_perch", kByDay) * 4 > seen("fish_lake_perch", kByNight) * 5);
+        CHECK(seen("fish_lake_walleye", kTwilight) * 4 > seen("fish_lake_walleye", kByDay) * 5);
+        // no hour gets taken over by one fish
+        for (const int phase : {kByDay, kTwilight, kByNight}) {
+            int most = 0;
+            for (const auto& [id, info] : game.items)
+                if (info.category == "fish" && info.loot_table == "lake") most = std::max(most, seen(id.c_str(), phase));
+            std::printf("variety: phase %d, the commonest is %.1f%%\n", phase, most / 40.0);
+            CHECK(most < 4000 / 8);
+        }
+        int plain = 0;
+        for (const auto& [id, info] : game.items)
+            if (info.category == "fish" && info.loot_table == "lake") plain = std::max(plain, seen(id.c_str(), -1));
+        std::printf("variety: without habits the commonest is %.1f%%\n", plain / 40.0);
+        CHECK(seen("fish_lake_perch", kByNight) > 0);  // rarer, never gone
+    }
     // the host rolls the dice, and says no to silly asks
     {
         Referee referee(zones);

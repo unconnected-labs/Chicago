@@ -15,6 +15,7 @@ struct Rig {
     int rod_chance = 0, rod_luck = 0;
     float brew = 1;  // catch drinks
     bool reeling = false;
+    int phase = -1;  // the hour (day_phase), the servers own clock when its rolling
 };
 
 // a bite and everything rolled for it up front

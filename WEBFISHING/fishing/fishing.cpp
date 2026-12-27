@@ -1,5 +1,6 @@
 #include "fishing/fishing.hpp"
 
+#include <map>
 #include <algorithm>
 #include <cmath>
 
@@ -83,6 +84,41 @@ Brewed brewed(const std::string& kind) {
 }
 
 // player.gd _on_fish_timer_timeout, from the pool to the quality
+int day_phase(float ticks) {
+    if (ticks >= 13500 && ticks < 22500) return kByNight;
+    return ticks >= 11000 ? kTwilight : kByDay;  // dusk, and dawn at the end of the night
+}
+
+float activity(const std::string& fish, int phase) {
+    // the ones that dont care (flounder, herring, whales, mantas and such) are left out
+    static const std::map<std::string, Phase> kHabit{
+        {"fish_lake_catfish", kByNight},      {"fish_lake_carp", kByNight},          {"fish_lake_frog", kByNight},
+        {"fish_lake_toad", kByNight},         {"fish_lake_leech", kByNight},         {"fish_lake_crayfish", kByNight},
+        {"fish_lake_axolotl", kByNight},      {"fish_lake_crab", kByNight},          {"fish_lake_snail", kByNight},
+        {"fish_ocean_eel", kByNight},         {"fish_ocean_swordfish", kByNight},    {"fish_ocean_squid", kByNight},
+        {"fish_ocean_octopus", kByNight},     {"fish_ocean_lobster", kByNight},      {"fish_ocean_shrimp", kByNight},
+        {"fish_ocean_krill", kByNight},       {"fish_ocean_stingray", kByNight},     {"fish_ocean_coalacanth", kByNight},
+        {"fish_lake_walleye", kTwilight},     {"fish_lake_bass", kTwilight},         {"fish_lake_golden_bass", kTwilight},
+        {"fish_lake_crappie", kTwilight},     {"fish_lake_bowfin", kTwilight},       {"fish_lake_gar", kTwilight},
+        {"fish_lake_sturgeon", kTwilight},    {"fish_lake_rainbowtrout", kTwilight}, {"fish_lake_bullshark", kTwilight},
+        {"fish_ocean_greatwhiteshark", kTwilight}, {"fish_ocean_hammerhead_shark", kTwilight},
+        {"fish_ocean_bluefish", kTwilight},   {"fish_ocean_lionfish", kTwilight},    {"fish_ocean_grouper", kTwilight},
+        {"fish_lake_perch", kByDay},          {"fish_lake_pike", kByDay},            {"fish_lake_muskellunge", kByDay},
+        {"fish_lake_bluegill", kByDay},       {"fish_lake_goldfish", kByDay},        {"fish_lake_koi", kByDay},
+        {"fish_lake_guppy", kByDay},          {"fish_lake_pupfish", kByDay},         {"fish_lake_turtle", kByDay},
+        {"fish_ocean_clownfish", kByDay},     {"fish_ocean_angelfish", kByDay},      {"fish_ocean_seahorse", kByDay},
+        {"fish_ocean_marlin", kByDay},        {"fish_ocean_tuna", kByDay},           {"fish_ocean_sunfish", kByDay},
+        {"fish_ocean_sea_turtle", kByDay}};
+    const auto found = kHabit.find(fish);
+    if (phase < 0 || found == kHabit.end()) return 1;
+    // gentle on purpose, the hour tips the odds and the catch stays mixed
+    constexpr float kTimes[3][3]{// by day, at twilight, at night
+                                 {1.25f, 1.0f, 0.75f},   // a day fish
+                                 {0.85f, 1.6f, 1.0f},    // a dawn and dusk one
+                                 {0.75f, 1.15f, 1.6f}};  // a night one
+    return kTimes[found->second][phase];
+}
+
 bool roll_catch(const GameData& game, const Cast& cast, std::mt19937& random, Catch& out) {
     const Bait& b = bait_data(cast.bait);
     const bool magnet = cast.lure == "magnet";
@@ -104,7 +140,7 @@ bool roll_catch(const GameData& game, const Cast& cast, std::mt19937& random, Ca
     for (const auto& entry : game.items)
         if (entry.second.category == "fish" && entry.second.loot_table == from && entry.second.tier <= max_tier) {
             entries.push_back(&entry);
-            weights.push_back(entry.second.loot_weight);
+            weights.push_back(entry.second.loot_weight * activity(entry.first, cast.phase));
         }
     if (entries.empty()) return false;
     std::discrete_distribution<std::size_t> pick(weights.begin(), weights.end());
@@ -151,13 +187,14 @@ bool roll_catch(const GameData& game, const Cast& cast, std::mt19937& random, Ca
 }
 
 // fish_trap.gd _on_Timer_timeout, with _roll_loot_table(type, 2)
-bool roll_buddy(const GameData& game, const std::string& table, int level, std::mt19937& random, Catch& out) {
+bool roll_buddy(const GameData& game, const std::string& table, int level, std::mt19937& random, Catch& out,
+                int phase) {
     std::vector<const std::pair<const std::string, GameData::Item>*> entries;
     std::vector<float> weights;
     for (const auto& entry : game.items)
         if (entry.second.category == "fish" && entry.second.loot_table == table && entry.second.tier <= 2) {
             entries.push_back(&entry);
-            weights.push_back(entry.second.loot_weight);
+            weights.push_back(entry.second.loot_weight * activity(entry.first, phase));
         }
     if (entries.empty()) return false;
     const auto* chosen = entries[std::discrete_distribution<std::size_t>(weights.begin(), weights.end())(random)];

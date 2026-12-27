@@ -97,6 +97,7 @@ void Game::cast() {
 
 Rig Game::rig() const {
     Rig r = picked_rig();
+    r.phase = day_phase(day_ticks());
     if (state_ == State::Cast || state_ == State::Waiting || state_ == State::Bite || state_ == State::Reeling)
         r.bait = cast_bait_, r.lure = cast_lure_;
     return r;

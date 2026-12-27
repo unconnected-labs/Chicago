@@ -28,7 +28,12 @@ struct Cast {
     std::string table = "ocean", bait, lure;  // lure: its effect_id
     float junk = 1, quality_boost = 1;
     bool locked = false, in_rain = false;
+    int phase = -1;  // day_phase(), -1: the hour makes no difference
 };
+// ours: some fish are about more by day, at dawn and dusk, or at night, like real ones
+enum Phase { kByDay, kTwilight, kByNight };
+int day_phase(float ticks);                              // the 24000 tick day
+float activity(const std::string& fish, int phase);      // times its loot weight
 // LURE_DATA's effect_id for a lure
 std::string lure_effect(const std::string& lure);
 
@@ -72,7 +77,8 @@ float bite_chance(const std::string& bait, float failed_casts, float area_boost)
 // picks a fish for a bite: false if the table has none the bait can catch
 bool roll_catch(const GameData& game, const Cast& cast, std::mt19937& random, Catch& out);
 // what a fishing buddy brings up: nothing above tier 2
-bool roll_buddy(const GameData& game, const std::string& table, int level, std::mt19937& random, Catch& out);
+bool roll_buddy(const GameData& game, const std::string& table, int level, std::mt19937& random, Catch& out,
+                int phase = -1);
 // what the shop pays for an inventory entry
 int item_worth(const GameData& game, const Variant& item);
 // puts a catch in the player's inventory, journal and experience

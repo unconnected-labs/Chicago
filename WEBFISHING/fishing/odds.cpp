@@ -38,6 +38,7 @@ bool roll_bite(const GameData& game, const Rig& rig, const Level& level, Vec3 bo
     Cast cast;
     cast.bait = rig.bait;
     cast.lure = rig.lure;
+    cast.phase = rig.phase;
     cast.in_rain = raining(spots, angler);
     float boost = 0;
     const FishArea* area = nullptr;
