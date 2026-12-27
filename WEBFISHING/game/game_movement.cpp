@@ -137,7 +137,7 @@ void Game::move() {
         anchor_.z = std::clamp(anchor_.z, body_.position.z - 25, body_.position.z + 25);
     }
     const bool can = !freecam_ && !paused_ && !typing_ && !blocked_ && !in_menu() &&
-                     (state_ == State::Walking || state_ == State::Charging);
+                     (state_ == State::Walking || state_ == State::Charging) && !eyes_on_line();
     Vec3 direction{};
     if (can) {
         const Vec3 forward{-std::sin(camera_yaw_), 0, -std::cos(camera_yaw_)};
@@ -216,6 +216,8 @@ void Game::move() {
     // in first person the body faces and bends where the eyes look
     input_.look += ((first_person() ? camera_pitch_ : 0.0f) - input_.look) * 0.3f;
     if (riding) {
+    } else if (eyes_on_line()) {
+        camera_yaw_ = lerp_angle(camera_yaw_, yaw_, 0.3f);  // the line is out, only up and down
     } else if (first_person() && !diving_ && !input_.sitting && state_ != State::Show && state_ != State::Obtain) {
         yaw_ = lerp_angle(yaw_, camera_yaw_, 0.5f);
     } else if (length(direction) > 0) {

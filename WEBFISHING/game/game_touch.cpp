@@ -172,7 +172,7 @@ bool Game::touch(const SDL_Event& event) {
     }
     if (walking_controls()) {
         const float per_unit = options_.slider[kSensitivity] / 1000.0f * kPi / 180 * 3;
-        camera_yaw_ -= did.look_x * per_unit;
+        if (!eyes_on_line()) camera_yaw_ -= did.look_x * per_unit;
         camera_pitch_ = std::clamp(camera_pitch_ - did.look_y * per_unit, -80 * kPi / 180, 80 * kPi / 180);
         zoom_ = std::clamp(zoom_ - did.zoom / 60, 0.0f, 20.0f);
     }

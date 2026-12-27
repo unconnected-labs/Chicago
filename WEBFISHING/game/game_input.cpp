@@ -447,7 +447,7 @@ void Game::event(const SDL_Event& event) {
         const float per_pixel = options_.slider[kSensitivity] / 1000.0f * kPi / 180 / std::max(scale_, 0.1f);
         const int invert = options_.choice[kInvert];
         const float ix = invert == 1 || invert == 3 ? -1.0f : 1.0f, iy = invert >= 2 ? -1.0f : 1.0f;
-        camera_yaw_ -= event.motion.xrel * per_pixel * ix;
+        if (!eyes_on_line()) camera_yaw_ -= event.motion.xrel * per_pixel * ix;
         camera_pitch_ = std::clamp(camera_pitch_ - event.motion.yrel * per_pixel * iy, -80 * kPi / 180, 80 * kPi / 180);
     }
 }

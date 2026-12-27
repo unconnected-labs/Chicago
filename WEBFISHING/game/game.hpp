@@ -332,6 +332,8 @@ private:
     float yaw_ = 0, camera_yaw_ = 0, camera_pitch_ = 0, zoom_ = 5, arm_ = 5, fov_ = 50;
     float third_zoom_ = 5;  // what F5 goes back to
     bool first_person() const { return zoom_ <= 0.5f && !freecam_; }
+    // fishing in first person: stood still, the eyes only go up and down
+    bool eyes_on_line() const { return first_person() && state_ >= State::Charging && state_ <= State::Reeling; }
     // own body is left out only while the eyes are inside it
     bool self_hidden() const { return first_person() && cine_return_ >= 1; }
     bool &diving_ = mover_.diving;
