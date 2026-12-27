@@ -547,6 +547,10 @@ Xform Characters::carriage(const Animator& anim, const AnimInput& input, Vec3 at
     return stance(anim, input, at, yaw) * to_player_ * bones[torso] * inverse(to_player_ * rest[torso]);
 }
 
+Xform Characters::held_grip(const Animator& anim, const AnimInput& input, Vec3 at, float yaw) const {
+    return stance(anim, input, at, yaw) * to_player_ * pose(anim, input)[std::size_t(hand_)];
+}
+
 Xform Characters::torch_grip(const Animator& anim, const AnimInput& input, Vec3 at, float yaw) const {
     const Vec3 way = normalised(carriage(anim, input, at, yaw).turn({0, -0.22f, -1}));
     const Vec3 back = way * -1;  // the model looks down its own -x

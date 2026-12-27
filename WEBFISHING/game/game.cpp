@@ -365,6 +365,21 @@ void Game::step() {
     for (const auto& [id, r] : others_)
         if (characters_ && r.placed && r.zone == zone_)
             sparkle(r.carried, characters_->hand(r.anim, r.input, r.position, r.yaw), r.yaw, 7);
+    // tool_guitar_gold.tscn "radiant": 18 sparkles over 4 s about the guitar, left behind as it goes
+    auto radiant = [&](const std::string& held, const Animator& anim, const AnimInput& input, Vec3 at, float yaw) {
+        if (held != "guitar_gold" || !characters_ || frame_count_ % 13 != 0) return;
+        auto roll = [&](float lo, float hi) { return std::uniform_real_distribution<float>(lo, hi)(random_); };
+        const Xform grip = characters_->held_grip(anim, input, at, yaw);
+        const Vec3 from = grip(Vec3{-0.128f + roll(-0.42f, 0.42f), 0.044f + roll(-0.22f, 0.22f),
+                                    0.038f + roll(-0.82f, 0.82f)});
+        const float up = roll(-1, 1), turn = roll(0, 6.2831853f), flat = std::sqrt(1 - up * up);
+        moods_.push_back({from, Vec3{flat * std::cos(turn), up, flat * std::sin(turn)} * (0.04f * roll(0.3f, 1)), 0,
+                          4, 0.04f, 1, 11});
+    };
+    if (!self_hidden()) radiant(tackle_.held, anim_, input_, body_.position, yaw_);
+    for (const auto& [id, r] : others_)
+        if (r.placed && r.zone == zone_ && !blocked_ids_.count(id))
+            radiant(r.tackle.held, r.anim, r.input, r.position, r.yaw);
     // drunk_particles (three over 2.8 s) and the blush, past the first step
     input_.blush = drunk_tier() > 1;
     auto bubbles = [&](Vec3 from) {

@@ -170,6 +170,8 @@ public:
     // a flat ring about `at`, for a trick landed well or badly
     void draw_ring(FrameMesh& out, Vec3 at, float radius, float turned, Color color) const;
     // where the flashlight sits in the hand: held level and ahead, but the arm is posed
+    // where whatever is held sits: what its own bits are placed by
+    Xform held_grip(const Animator& anim, const AnimInput& input, Vec3 at, float yaw) const;
     Xform torch_grip(const Animator& anim, const AnimInput& input, Vec3 at, float yaw) const;
     // Chicago's flashlight clipped to a shoulder
     Vec3 draw_worn(FrameMesh& out, const std::string& id, const Animator& anim, const AnimInput& input, Vec3 at,
