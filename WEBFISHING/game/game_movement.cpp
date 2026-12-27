@@ -243,11 +243,11 @@ void Game::move() {
     input_.diving = diving_;
     input_.holding_rod = rod_out_ || !tackle_.held.empty();
     if (was_airborne && body_.on_floor) anim_.land = 0.3f;
-    if (was_airborne && body_.on_floor && fall < -3) burst(Burst::Land, body_.position - Vec3{0, 1, 0});
+    if (was_airborne && body_.on_floor && fall < -3) burst(Burst::Land, body_.position - Vec3{0, 1, 0}), ++thuds_;
     if (diving_ && body_.on_floor && length(dive_) > 0.4f && ++scrape_ % 4 == 0)
-        burst(Burst::Run, body_.position - Vec3{0, 0.8f, 0});
+        burst(Burst::Run, body_.position - Vec3{0, 0.8f, 0}, yaw_), ++dusts_;
     if (sprint && !riding && body_.on_floor && length(walk_) > 1 && ++running_ % 18 == 0)
-        burst(Burst::Run, body_.position - Vec3{0, 0.95f, 0});
+        burst(Burst::Run, body_.position - Vec3{0, 0.95f, 0}, yaw_), ++dusts_;
     if (was_airborne && body_.on_floor && fall < -3) sound(sfxLand, -3);
 
     if (body_.on_floor && !level_.water_at(body_.position)) {

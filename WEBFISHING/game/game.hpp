@@ -133,6 +133,7 @@ private:
         AnimInput input;
         Tackle tackle;
         int punches = 0, uttered = 0;
+        int dust = -1, thud = -1;  // clouds they have kicked up, -1 till we hear
         double voice_speed = 5;
         Vec3 position, target, bobber_target;
         float yaw = 0, target_yaw = 0;
@@ -575,7 +576,8 @@ private:
     bool& launched_ = mover_.launched;
     int trail_ = 0;
     int scrape_ = 0, running_ = 0;
-    void burst(Burst kind, Vec3 at);
+    int dusts_ = 0, thuds_ = 0;  // for the others, who cant tell from where we are
+    void burst(Burst kind, Vec3 at, float facing = 0);  // facing: whose back a run cloud goes up behind
     void step_puffs();
     // the shopkeeper being talked to, and its "in" animaton (npc_baitsell.gd)
     Level::Npc talking_;

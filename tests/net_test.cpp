@@ -65,7 +65,7 @@ int main() {
     CHECK(!host.find(NetEvent::PlayerJoined)->already);
     CHECK(host.find(NetEvent::PlayerJoined)->player.cosmetics == cosmetics);
 
-    const V pose = V::dictionary({{"p", V::vector3(1, 2, 3)}, {"z", "main_zone"}, {"junk", "left out"}});
+    const V pose = V::dictionary({{"p", V::vector3(1, 2, 3)}, {"z", "main_zone"}, {"du", 3}, {"dl", 1}, {"junk", "left out"}});
     ann.session.send_state(pose);
     host.session.send_chat("hello");
     pump({&host, &ann}, [&] {
@@ -74,6 +74,7 @@ int main() {
     });
     CHECK(host.find(NetEvent::State)->id == ann.session.id());
     CHECK(*host.find(NetEvent::State)->data.find("p") == V::vector3(1, 2, 3));
+    CHECK(host.find(NetEvent::State)->data.find("du") && host.find(NetEvent::State)->data.find("dl"));
     CHECK(!host.find(NetEvent::State)->data.find("junk"));
     CHECK(ann.find(NetEvent::Chat)->text == "hello" && ann.find(NetEvent::Chat)->id == host.session.id());
 

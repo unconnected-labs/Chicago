@@ -150,6 +150,16 @@ void Game::net(const NetEvent& event) {
             r.ranks = ranks;
         }
         r.input.busy = number("t") != 0;
+        // _sync_particle: their dust. counted, so a lost pose dont lose it
+        const bool near = r.placed && r.zone == zone_ && !blocked_ids_.count(event.id);
+        if (const int n = int(number("du")); n != r.dust) {
+            if (r.dust >= 0 && near) burst(Burst::Run, r.position - Vec3{0, r.input.diving ? 0.8f : 0.95f, 0}, r.yaw);
+            r.dust = n;
+        }
+        if (const int n = int(number("dl")); n != r.thud) {
+            if (r.thud >= 0 && near) burst(Burst::Land, r.position - Vec3{0, 1, 0});
+            r.thud = n;
+        }
         r.input.hurry = number("rf") != 0;
         const Variant* felt = event.data.find("c");
         r.input.face = felt ? felt->as_string() : "";

@@ -148,7 +148,7 @@ V owned(const V& worn, const Ledger& books) {
 // a pose to pass on: only what the game reads, of the right kind and size
 V pose(const V& from) {
     V out = V::dictionary();
-    for (const char* key : {"y", "m", "v", "f", "r", "g", "s", "x", "t", "k", "w", "vn", "vk", "hs", "hq", "vs", "nn", "dt", "lt", "sz", "ln", "bp", "bq", "cp", "tp", "lo", "lw", "ng", "gn", "rf", "wa", "ru", "rk", "lk", "sk", "sa", "sf", "st", "sl", "sp", "sq"}) {
+    for (const char* key : {"y", "m", "v", "f", "r", "g", "s", "x", "t", "k", "w", "vn", "vk", "hs", "hq", "vs", "nn", "dt", "lt", "sz", "ln", "bp", "bq", "cp", "tp", "lo", "lw", "ng", "gn", "rf", "wa", "ru", "rk", "lk", "sk", "sa", "sf", "st", "sl", "sp", "sq", "du", "dl"}) {
         const V* v = from.find(key);
         if (v && (v->type() == V::kInt || v->type() == V::kBool || (v->type() == V::kReal && std::isfinite(v->as_real()))))
             out.set(key, *v);

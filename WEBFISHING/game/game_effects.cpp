@@ -204,7 +204,7 @@ void Game::mood(const std::string& emote, Vec3 from, float yaw) {
     }
 }
 
-void Game::burst(Burst kind, Vec3 at) {
+void Game::burst(Burst kind, Vec3 at, float facing) {
     struct Kind { int amount; float life, speed, spread, damping, gravity, up; bool lit; };
     // amount, lifetime / speed_scale, initial_velocity, spread, damping, gravity
     constexpr Kind kKinds[]{{10, 1.0f, 1.5f, 3.14f, 0.52f, 1, 0, true},
@@ -219,7 +219,7 @@ void Game::burst(Burst kind, Vec3 at) {
             const float a = roll(0, 6.2831853f);
             way = {std::cos(a), 0, std::sin(a)};
         } else if (kind == Burst::Run) {
-            const float a = yaw_ + roll(-k.spread, k.spread);  // thrown up behind
+            const float a = facing + roll(-k.spread, k.spread);  // thrown up behind
             way = {std::sin(a), k.up, std::cos(a)};
         } else {
             const float a = roll(0, 6.2831853f), tilt = roll(0, k.spread);

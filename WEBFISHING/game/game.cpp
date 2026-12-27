@@ -481,7 +481,7 @@ void Game::update(float dt, float mouse_x, float mouse_y, bool blocked) {
              {"e", input_.emote}, {"f", input_.full}, {"r", tackle_.rod}, {"wa", input_.wagging}, {"lk", double(first_person() ? camera_pitch_ : 0.0f)}, {"ru", rank_ups_}, {"rk", ranked_}, {"sk", skate_.board + 1}, {"sa", skate_.count * 16 + int(skate_.pose.move)},
              {"sf", int(skate_.pose.air >= 0)}, {"st", double(skate_.pose.teeter)}, {"sl", double(skate_.pose.lean)},
              {"sp", double(skate_.pose.push)}, {"sq", double(skate_.pose.squash)}, {"g", double(tackle_.bend)},
-             {"s", double(tackle_.line_drop)}, {"x", input_.sitting}, {"t", input_.busy}, {"c", input_.face}, {"h", tackle_.held}, {"k", punches_}, {"ng", options_.choice[kPunchable] != 0}, {"rf", input_.hurry}, {"w", tackle_.ripple},
+             {"s", double(tackle_.line_drop)}, {"x", input_.sitting}, {"t", input_.busy}, {"c", input_.face}, {"h", tackle_.held}, {"k", punches_}, {"du", dusts_}, {"dl", thuds_}, {"ng", options_.choice[kPunchable] != 0}, {"rf", input_.hurry}, {"w", tackle_.ripple},
              {"q", Variant::vector3(wiped_.x, wiped_.y, wiped_.z)},
              {"vn", uttered_}, {"vk", utterance_},
              {"hi", carried_picture().id}, {"hs", double(carried_picture().size)}, {"hq", carried_picture().quality},
