@@ -20,7 +20,7 @@ bool Game::mic_shown() const { return !paused_ && !touch_ && !hidden_ && !in_men
 Rect Game::mic_button() const { return {width_ / 2 + 222, height_ - 108, 56, 56}; }
 
 void Game::toggle_voice_mute() {
-    if (options_.choice[kVoice] != 1) return;
+    if (options_.choice[kVoice] != 1 || options_.choice[kVoiceMode] != 1) return;
     voice_muted_ = !voice_muted_;
     saves_.set_voice_muted(voice_muted_);
 }
@@ -28,6 +28,7 @@ void Game::toggle_voice_mute() {
 void Game::step_voice() {
     if (++sweep_wait_ >= kSweepEvery) sweep_wait_ = 0, sweep_players();
     if (!voice_on()) {
+        ptt_held_ = false;
         if (talk_.open_already()) talk_.close();
         audio_.speakers_clear();
         talk_.clear();
@@ -37,8 +38,11 @@ void Game::step_voice() {
     const bool open_mic = options_.choice[kVoiceMode] == 1;
     if (!mic_shown()) mic_held_ = false;
     const bool held_down =
-        mic_held_ || (!typing_ && !paused_ && (held("chicago_talk") || (touch_ && touch_->talking())));
-    if (voice_muted_) {
+        mic_held_ || (!typing_ && !paused_ &&
+                      (held("chicago_talk") || (!open_mic && held("chicago_mute")) || (touch_ && touch_->talking())));
+    ptt_held_ = !open_mic && held_down;
+    // push to talk is muted by not holding it, the mute is only for open mic
+    if (open_mic && voice_muted_) {
         if (talk_.open_already()) talk_.close();
     } else if (open_mic || held_down) {
         talk_.open();

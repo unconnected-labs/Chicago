@@ -271,6 +271,11 @@ private:
     // voice chat, and clearing out what players no longer here left behind
     VoiceChat talk_;
     bool voice_muted_ = false, mic_held_ = false;  // held: the mouse is on the mic button, push to talk
+    bool ptt_held_ = false;                         // push to talk is held, however
+    // whether the mic icon shows as on
+    bool mic_live() const {
+        return !talk_.no_mic() && (options_.choice[kVoiceMode] == 1 ? !voice_muted_ : ptt_held_);
+    }
     std::map<std::uint64_t, int> unmet_;          // ticks an entry has waited for its player
     std::set<std::uint64_t> met_;                 // players seen in this lobby
     int sweep_wait_ = 0;

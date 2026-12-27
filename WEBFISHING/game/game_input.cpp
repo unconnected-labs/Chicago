@@ -403,10 +403,9 @@ void Game::event(const SDL_Event& event) {
             state_ != State::Reeling) {
             if (mic_shown() && mic_button().contains(event.button.x / scale_, event.button.y / scale_)) {
                 sound(sfxMenuA, -4);
-                // push to talk: held, it talks (muted, pressing unmutes too). open mic: it mutes
-                const bool hold = options_.choice[kVoiceMode] != 1;
-                if (!hold || voice_muted_) toggle_voice_mute();
-                mic_held_ = hold;
+                // push to talk: held, it talks. open mic: it mutes
+                mic_held_ = options_.choice[kVoiceMode] != 1;
+                toggle_voice_mute();
                 return;
             }
             int slot = 0;

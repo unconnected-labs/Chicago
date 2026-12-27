@@ -64,7 +64,7 @@ bool Game::holdable(float x, float y) {
 void Game::touch_frame() {
     if (!touch_) return;
     touch_->show(walking_controls(), freecam_);
-    touch_->mic(voice_on(), voice_muted_);
+    touch_->mic(voice_on(), !mic_live());
     touch_->hide_stick(state_ == State::Reeling);
     if (touch_->hold() && !freecam_ && walking_controls()) act(true);
     // held still on it: what the right mouse button does there
@@ -160,8 +160,7 @@ bool Game::touch(const SDL_Event& event) {
         break;
     case TouchPad::kSneak: touch_->sneak(!touch_->sneaking()); break;
     case TouchPad::kMic:
-        // open mic: a tap mutes, push to talk: held, it talks (muted, a tap unmutes)
-        if (options_.choice[kVoiceMode] == 1 || voice_muted_) toggle_voice_mute();
+        toggle_voice_mute();  // open mic only, push to talk is held
         break;
     default: break;
     }
