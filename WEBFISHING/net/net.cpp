@@ -134,11 +134,11 @@ V owned(const V& worn, const Ledger& books) {
     V out = V::dictionary();
     for (const auto& [key, value] : worn.pairs()) {
         if (value.type() == V::kString) {
-            if (!books.refused(value.as_string())) out.set(key.as_string(), value);
+            if (books.shows(value.as_string())) out.set(key.as_string(), value);
         } else if (value.is_array()) {
             V list = V::array();
             for (const V& one : value.items())
-                if (!books.refused(one.as_string())) list.items().push_back(one);
+                if (books.shows(one.as_string())) list.items().push_back(one);
             out.set(key.as_string(), std::move(list));
         }
     }
@@ -935,9 +935,14 @@ void Session::from_client(std::uint64_t from, const std::string& type, const V& 
             if (const V* used = safe.find("q"); used && used->type() == V::kVector3 &&
                                                !referee_->can_reach(from, {used->x(), used->y(), used->z()}))
                 safe.set("q", V());
-            // looks they never payed for dont show
-            if (const Ledger* books = referee_->ledger(from))
-                if (const V* look = safe.find("o")) safe.set("o", owned(*look, *books));
+            // looks they never payed for dont show. before their first wallet the one they joined in stays
+            if (const Ledger* books = referee_->keeps_books() ? referee_->ledger(from) : nullptr)
+                if (const V* look = safe.find("o")) {
+                    if (books->heard()) safe.set("o", owned(*look, *books));
+                    else safe.pairs().erase(std::remove_if(safe.pairs().begin(), safe.pairs().end(),
+                                                           [](const auto& one) { return one.first.as_string() == "o"; }),
+                                            safe.pairs().end());
+                }
         }
         send_all(V::dictionary({{"type", "state"}, {"id", std::int64_t(from)}, {"data", safe}}), false, from);
         out.push_back({NetEvent::State, from, {}, std::move(safe)});

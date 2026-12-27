@@ -52,6 +52,7 @@ public:
     int wallet(std::uint64_t id, const Variant& message);
     // takes out of a letter whatever isnt theirs to give, and marks the rest as the other ones
     int post(std::uint64_t from, std::uint64_t to, Variant& letter);
+    bool keeps_books() { return data() != nullptr; }  // no game files, nothing to check against
     const Ledger* ledger(std::uint64_t id) const {
         const auto found = players_.find(id);
         return found == players_.end() ? nullptr : &found->second.ledger;

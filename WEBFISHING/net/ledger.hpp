@@ -37,6 +37,9 @@ public:
     bool send(const Variant& entry, const GameData& game);
 
     bool refused(const std::string& cosmetic) const { return bad_cosmetics_.count(cosmetic) > 0; }
+    // whether others get to see it on them
+    bool shows(const std::string& cosmetic) const;
+    bool heard() const { return heard_; }  // theyve sent a wallet at all
     std::int64_t money() const { return money_; }
     bool has(std::int64_t ref) const { return items_.count(ref) > 0; }
     // theyve got something that places this prop
@@ -58,6 +61,7 @@ private:
     std::int64_t money_ = 0, reported_ = 0, budget_ = 0;
     int passes_ = 0;  // cosmetics a chest or ring box may give
     bool open_ = true;  // still taking their save as it came in
+    bool heard_ = false;
 };
 
 // the players half: whats changed since last time, cut to fit in packets

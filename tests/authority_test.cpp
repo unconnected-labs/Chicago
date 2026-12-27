@@ -122,6 +122,8 @@ int main() {
         // gifting: only real ones, only once
         CHECK(!books.send(item(900, "fish_lake_salmon", 900), game));
         CHECK(books.send(item(1, "fish_lake_salmon", 40), game));
+        // only whats on their record shows on them
+        CHECK(books.shows("species_cat") && books.shows(next->first) && !books.shows(hat) && !books.shows("hat_nobody_reported"));
         CHECK(!books.send(item(1, "fish_lake_salmon", 40), game));
         CHECK(!books.send(item(2, "fish_lake_salmon", 400), game));
     }

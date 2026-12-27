@@ -33,6 +33,8 @@ bool free_cosmetic(const std::string& id) {
     static const std::set<std::string> kFree{"species_rabbit", "species_lop", "species_bunny", "species_lop_bunny",
                                              "tail_rabbit", "tail_bunny", "pcolor_twi_cream", "scolor_twi_cream",
                                              "pattern_siamese", "pattern_wireframe"};
+    for (const char* one : kStartingCosmetics)
+        if (id == one) return true;
     return kFree.count(id) > 0 || id.rfind("title_rank_", 0) == 0;
 }
 
@@ -121,8 +123,13 @@ bool Ledger::holds_prop(const std::string& code, const GameData& game) const {
     });
 }
 
+bool Ledger::shows(const std::string& id) const {
+    return id.empty() || cosmetics_.count(id) > 0 || free_cosmetic(id);
+}
+
 int Ledger::apply(const Variant& message, const GameData& game, const Prices& prices) {
     int refused = 0;
+    heard_ = true;
     const Variant* opening = message.find("o");
     const bool trust = open_ && opening && opening->as_int() != 0;
     if (!trust) open_ = false;
