@@ -192,6 +192,8 @@ Characters::Characters(const std::filesystem::path& dir) {
             }
             if (!keys.empty()) a.tracks.emplace_back(b, std::move(keys));
         }
+        // equip is saved looping but player.gd stops it after once. whoever we lost word from must too
+        if (name == "equip") a.loop = false;
         animations_[name] = std::move(a);
     }
     for (std::uint32_t i = 0, n = r.u32(4096); i < n; ++i) {

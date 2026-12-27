@@ -420,8 +420,13 @@ void Session::send(std::uint64_t to, const V& message, bool reliable) {
     std::vector<std::uint8_t> bytes = message.encode();
     bytes.insert(bytes.begin(), kMessage);
     if (bytes.size() > kMaxPacket) return;
+    // a pose that turns up late is dropped, else it plays what they already did again. its own
+    // channel, so a resend of something else dont hold poses back
+    const V* type = message.find("type");
+    const bool pose = !reliable && type && type->as_string() == "state";
     peer_->Send(reinterpret_cast<const char*>(bytes.data()), int(bytes.size()),
-                reliable ? HIGH_PRIORITY : MEDIUM_PRIORITY, reliable ? RELIABLE_ORDERED : UNRELIABLE, 0,
+                reliable ? HIGH_PRIORITY : MEDIUM_PRIORITY,
+                reliable ? RELIABLE_ORDERED : pose ? UNRELIABLE_SEQUENCED : UNRELIABLE, pose ? 1 : 0,
                 UncNet::UncNetGUID(to), false);
 }
 
