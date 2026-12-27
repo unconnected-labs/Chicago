@@ -64,7 +64,7 @@ bool Game::holdable(float x, float y) {
 void Game::touch_frame() {
     if (!touch_) return;
     touch_->show(walking_controls(), freecam_);
-    touch_->mic(voice_on(), !mic_live());
+    touch_->mic(mic_there(), !mic_live());
     touch_->hide_stick(state_ == State::Reeling);
     if (touch_->hold() && !freecam_ && walking_controls()) act(true);
     // held still on it: what the right mouse button does there

@@ -287,7 +287,8 @@ private:
     void voice_heard(std::uint64_t who, const std::string& packet);
     void toggle_voice_mute();
     // the microphone beside the hotbar: whether it shows, and where
-    bool mic_shown() const;
+    bool mic_there() const;  // there is a mic button to show, phone or not
+    bool mic_shown() const;  // and its the mouse one
     Rect mic_button() const;
     void sweep_players();
     void forget_player(std::uint64_t who);

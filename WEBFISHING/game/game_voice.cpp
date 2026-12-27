@@ -15,7 +15,9 @@ bool Game::voice_on() const {
     return active_ && options_.choice[kVoice] == 1 && session_.connected() && !session_.offline();
 }
 
-bool Game::mic_shown() const { return !paused_ && !touch_ && !hidden_ && !in_menu() && voice_on(); }
+bool Game::mic_there() const { return !paused_ && !hidden_ && !in_menu() && voice_on(); }
+
+bool Game::mic_shown() const { return !touch_ && mic_there(); }
 
 Rect Game::mic_button() const { return {width_ / 2 + 222, height_ - 108, 56, 56}; }
 

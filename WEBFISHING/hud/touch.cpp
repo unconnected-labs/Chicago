@@ -47,7 +47,10 @@ void TouchPad::centre(Button b, float width, float height, float& x, float& y) {
     }
 }
 
-bool TouchPad::shown(Button b) const { return walking_ && (b != kSneak || !flying_) && (b != kMic || mic_); }
+bool TouchPad::shown(Button b) const {
+    if (b == kMic) return mic_;  // fishing too
+    return walking_ && (b != kSneak || !flying_);
+}
 
 bool TouchPad::held(Button b) const {
     for (const auto& [id, f] : fingers_)
@@ -57,7 +60,8 @@ bool TouchPad::held(Button b) const {
 
 void TouchPad::show(bool walking, bool flying) {
     if (walking_ && !walking)  // a menu has come up: let go of everything
-        for (auto& [id, f] : fingers_) f.button = -3;
+        for (auto& [id, f] : fingers_)
+            if (f.button != kMic) f.button = -3;
     walking_ = walking, flying_ = flying;
 }
 
@@ -175,14 +179,17 @@ void TouchPad::draw(std::vector<Quad>& out, float width, float height) {
         float x = 0, y = 0;
         centre(b, width, height, x, y);
         const bool lit = held[i] || (b == kSneak && sneaking_) || (b == kSprint && running_ && !flying_);
+        if (b == kMic) {  // the mouse ones look, thumb sized: grows when held
+            const float r = radius(b) * (held[i] ? 1.14f : 1.0f);
+            disc(x, y, r, kCream);
+            disc(x, y, r * 0.82f, held[i] ? kOlive : kGreen);
+            draw_mic(out, scale_, x, y, radius(b) * (held[i] ? 1.3f : 1.15f), muted_);
+            continue;
+        }
         const float r = radius(b) * (held[i] ? 0.94f : 1.0f);
         disc(x, y, r, faded(kCream, 0.9f));
         // the bark's cat is drawn dark, for a light ground
         disc(x, y, r - 10, faded(b == kMeow ? (lit ? kCream : kTan) : lit ? kOlive : kGreen, 0.92f));
-        if (b == kMic) {
-            draw_mic(out, scale_, x, y, r * 1.2f, muted_);
-            continue;
-        }
         if (flying_ && (b == kJump || b == kSprint)) {
             const std::string name = b == kJump ? "UP" : "DOWN";
             font_->draw(out, name, std::round((x - font_->width(name) / 2) * scale_),
