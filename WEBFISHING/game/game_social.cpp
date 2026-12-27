@@ -135,6 +135,10 @@ void Game::net(const NetEvent& event) {
                     rank_news(r.name, std::max(level - i, 2));
                     if (r.placed && r.zone == zone_) rank_burst(event.id, r.position);
                 }
+                // ours: their jingle too, once, quieter the further off they are
+                const float far = std::max(length(r.position - eye_), 4.0f);
+                if (many > 0 && r.placed && r.zone == zone_ && far < 60)
+                    audio_.play(sounds_[sfxJingleWin], -20 * std::log10(far / 4), Audio::kSfx);
             }
             r.ranks = ranks;
         }
