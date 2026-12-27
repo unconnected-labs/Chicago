@@ -11,8 +11,8 @@
 
 namespace chicago {
 
-// the orignal stops at 50, Chicago goes to 100
-inline constexpr int kMaxLevel = 100;
+// same as the orignal. a save thats higher keeps its number, just shows as 50
+inline constexpr int kMaxLevel = 50;
 
 struct Catch {
     std::string id;

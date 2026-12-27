@@ -10,13 +10,8 @@ std::string rank_title(int level) {
                                    "LIFE SCOUT", "EAGLE SCOUT", "SURVIVAL EXPERT", "PACK LEADER", "HEADMASTER",
                                    "VOYAGER"};
     constexpr const char* kSteps[]{"", " II", " III", " IV", " V"};
-    if (level < 50) return std::string(kRanks[level / 5]) + kSteps[level < 5 ? level - 1 : level % 5];
-    // past the orignal's last name the numeral just goes on
-    int n = level - 49;
-    std::string numeral;
-    for (const auto& [worth, sign] : {std::pair{50, "L"}, {40, "XL"}, {10, "X"}, {9, "IX"}, {5, "V"}, {4, "IV"}, {1, "I"}})
-        for (; n >= worth; n -= worth) numeral += sign;
-    return std::string(kRanks[10]) + (level == 50 ? std::string() : " " + numeral);
+    if (level >= 50) return kRanks[10];
+    return std::string(kRanks[level / 5]) + kSteps[level < 5 ? level - 1 : level % 5];
 }
 
 std::string rank_badge(int level) {
