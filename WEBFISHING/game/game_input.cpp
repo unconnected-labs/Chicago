@@ -562,7 +562,8 @@ void Game::pause_action(PauseMenu::Action action) {
     case PauseMenu::Action::Settings: settings_ = true; break;
     case PauseMenu::Action::Spawn:
         paused_ = false;
-        doors_.start([this] { warp("main_zone", ""); });
+        notify("returning to spawn");  // _return_to_spawn
+        doors_.start([this] { warp("main_zone", "return_spawn"); });
         break;
     case PauseMenu::Action::Save:
         saved_ = saves_.quick_save();
