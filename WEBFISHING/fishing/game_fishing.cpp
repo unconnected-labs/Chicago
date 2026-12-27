@@ -1,5 +1,6 @@
 // casting, bites, reeling and the catch
 #include "game/game_internal.hpp"
+#include "hud/shop_data.hpp"
 
 namespace chicago {
 
@@ -101,6 +102,8 @@ Rig Game::rig() const {
     r.lure = lure_effect(lure ? lure->as_string() : "");
     const Variant* rod = saves_.player().find("rod_chance");
     r.rod_chance = rod ? int(std::clamp<std::int64_t>(rod->as_int(), 0, 5)) : 0;
+    const Variant* lucky = saves_.player().find("rod_luck");
+    r.rod_luck = lucky ? int(std::clamp<std::int64_t>(lucky->as_int(), 0, 5)) : 0;
     r.brew = brew_.chance;
     r.reeling = recent_reel_ > 0;
     return r;
@@ -140,7 +143,7 @@ void Game::tell_line() {
     if (line_out_ && r.reeling == line_reeling_ && ++line_timer_ < 30) return;
     line_out_ = true, line_reeling_ = r.reeling, line_timer_ = 0;
     session_.send_line(Variant::dictionary({{"a", Variant::vector3(bobber_.x, bobber_.y, bobber_.z)},
-                                            {"b", r.bait}, {"l", r.lure}, {"r", std::int64_t(r.rod_chance)},
+                                            {"b", r.bait}, {"l", r.lure}, {"r", std::int64_t(r.rod_chance)}, {"u", std::int64_t(r.rod_luck)},
                                             {"c", double(r.brew)}, {"h", std::int64_t(r.reeling)}}));
 }
 
@@ -270,6 +273,15 @@ void Game::fish() {
         // into the bag, then held up to look at (_obtain_item)
         int catches = 1;
         if (bite_.twice) catches = 2, notify("Your Double Hook doubled the fish!");
+        if (bite_.bag > 0) {
+            // goes in before the fish, so the fish is still the newest thing
+            add_item(saves_.player(), saves_.game(), "luck_moneybag");
+            if (Variant* inventory = saves_.player().find("inventory"); inventory && !inventory->items().empty()) {
+                inventory->items().back().set("size", Variant(double(bite_.bag)));
+                inventory->items().back().set("quality", Variant(std::int64_t(bite_.bag_quality)));
+            }
+            notify("How lucky! You found a bonus Coin Bag aswell!");
+        }
         catch_.xp = int(std::ceil(float(catch_.xp) * brew_.xp));
         // quality Notifications: the journal not having this creature at this quality yet is what
         // makes it a first

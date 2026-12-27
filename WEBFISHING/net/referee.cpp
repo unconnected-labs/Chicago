@@ -332,6 +332,8 @@ void Referee::line(std::uint64_t id, const Variant& message) {
     p.rig.lure = lure->as_string().substr(0, 24);
     const Variant *rod = message.find("r"), *brew = message.find("c"), *reeling = message.find("h");
     p.rig.rod_chance = rod ? int(std::clamp<std::int64_t>(rod->as_int(), 0, 5)) : 0;
+    const Variant* lucky = message.find("u");
+    p.rig.rod_luck = lucky ? int(std::clamp<std::int64_t>(lucky->as_int(), 0, 5)) : 0;
     const float drink = brew ? float(brew->as_real()) : 1;
     p.rig.brew = std::isfinite(drink) ? std::clamp(drink, 1.0f, 1.3f) : 1;
     p.rig.reeling = reeling && reeling->as_int() != 0;
@@ -357,6 +359,7 @@ std::vector<std::pair<std::uint64_t, Variant>> Referee::fish(float dt, const std
         p.cloud = bite.cloud;
         for (int i = 0; i < (bite.twice ? 2 : 1); ++i)
             p.ledger.grant_catch(*game, bite.fish.id, bite.fish.size, bite.fish.quality);
+        if (bite.bag > 0) p.ledger.grant_item("luck_moneybag", float(bite.bag), bite.bag_quality);
         out.emplace_back(id, Variant::dictionary({{"type", "bite"}, {"d", pack_bite(bite)}}));
     }
     return out;

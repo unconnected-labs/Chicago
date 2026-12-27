@@ -72,6 +72,8 @@ bool roll_bite(const GameData& game, const Rig& rig, const Level& level, Vec3 bo
     out.cloud = rig.lure == "rain" && roll() < 0.06f;
     out.lucky = roll();
     out.luck = roll();
+    // player.gd: rod luck drops a coin bag on top of the catch now and then
+    if (rig.rod_luck > 0 && roll() < 0.15f) out.bag = 15 + int(random() % 15), out.bag_quality = rig.rod_luck;
     return true;
 }
 
@@ -134,7 +136,8 @@ bool unpack_fish(const Variant& v, Catch& out) {
 
 Variant pack_bite(const Bite& b) {
     return Variant::dictionary({{"f", pack_fish(b.fish)}, {"b", std::int64_t(b.baits)}, {"t", std::int64_t(b.twice)},
-                                {"c", std::int64_t(b.cloud)}, {"l", double(b.lucky)}, {"k", double(b.luck)}});
+                                {"c", std::int64_t(b.cloud)}, {"l", double(b.lucky)}, {"k", double(b.luck)},
+                                {"g", std::int64_t(b.bag)}, {"q", std::int64_t(b.bag_quality)}});
 }
 
 bool unpack_bite(const Variant& v, Bite& out) {
@@ -145,6 +148,8 @@ bool unpack_bite(const Variant& v, Bite& out) {
     out.cloud = number(v, "c") != 0;
     out.lucky = std::clamp(number(v, "l"), 0.0f, 1.0f);
     out.luck = std::clamp(number(v, "k"), 0.0f, 1.0f);
+    out.bag = std::clamp(int(number(v, "g")), 0, 29);
+    out.bag_quality = std::clamp(int(number(v, "q")), 0, 5);
     return true;
 }
 

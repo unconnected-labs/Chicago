@@ -12,7 +12,7 @@ namespace chicago {
 // whats on the end of your line
 struct Rig {
     std::string bait, lure;  // lure is the effect
-    int rod_chance = 0;
+    int rod_chance = 0, rod_luck = 0;
     float brew = 1;  // catch drinks
     bool reeling = false;
 };
@@ -23,6 +23,7 @@ struct Bite {
     int baits = 1;  // how much bait it eats
     bool twice = false, cloud = false;
     float lucky = 0, luck = 0;  // 0..1, for the money lures and drinks
+    int bag = 0, bag_quality = 0;  // a bonus coin bag from rod luck, its size. 0 is none
 };
 
 struct TicketSpot { int number = 0, prize = 0; };
