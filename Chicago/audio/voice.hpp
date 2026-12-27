@@ -11,6 +11,19 @@ struct OpusDecoder;
 
 namespace chicago {
 
+// picks the syllables out of a voice by how its loudness rises and dips, so a mouth can keep
+// the talkers pace
+class Syllables {
+public:
+    enum { kNone, kStill, kNew };  // whats in these samples: nothing, one going on, one starting
+    int feed(const std::int16_t* samples, int count);
+
+private:
+    float env_ = 0, peak_ = 0, trough_ = 0;
+    int since_ = 100;  // 10 ms windows from the last start
+    bool in_ = false;
+};
+
 class VoiceChat {
 public:
     static constexpr int kRate = 48000, kFrame = kRate / 50;  // 20 ms a packet
@@ -28,7 +41,8 @@ public:
     // what has been heard since the last call, as packets to send: while `talking` (a key held)
     std::vector<std::vector<std::uint8_t>> capture(bool talking, bool open_mic);
     bool no_mic() const { return wanted_ && asked_ && !stream_; }  // looked, found none
-    bool speaking() const { return speaking_ > 0; }  // our own voice, for the mouth
+    // the Syllables of what was captured or decoded since the last ask, 0 is our own voice
+    int beat(std::uint64_t who);
     void feed(const std::int16_t* samples, int count);
 
     // one speaker's packet as samples
@@ -43,6 +57,8 @@ private:
     struct Speaker {
         std::unique_ptr<OpusDecoder, DecoderDeleter> decoder;
         int next = -1;  // the number expected
+        Syllables syllables;
+        int beat = 0;
     };
     OpusEncoder* encoder_ = nullptr;
     SDL_AudioStream* stream_ = nullptr;
@@ -51,7 +67,8 @@ private:
     std::map<std::uint64_t, Speaker> heard_;
     std::uint16_t number_ = 0;
     int retry_ = 0;
-    int speaking_ = 0, gate_ = 0;  // frames left: mouth moving, open mic staying open
+    Syllables mine_;
+    int beat_ = 0, gate_ = 0;  // gate: frames left of the open mic staying open
     void device();
 };
 

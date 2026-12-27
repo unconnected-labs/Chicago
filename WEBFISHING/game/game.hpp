@@ -270,7 +270,6 @@ private:
     // voice chat, and clearing out what players no longer here left behind
     VoiceChat talk_;
     bool voice_muted_ = false;
-    std::map<std::uint64_t, int> speaking_;       // ticks each mouth has left to move
     std::map<std::uint64_t, int> unmet_;          // ticks an entry has waited for its player
     std::set<std::uint64_t> met_;                 // players seen in this lobby
     int sweep_wait_ = 0;

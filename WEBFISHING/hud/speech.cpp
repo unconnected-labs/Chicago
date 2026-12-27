@@ -83,10 +83,10 @@ void Speech::say(std::uint64_t who, const std::string& text, double speed) {
         bubbles.erase(std::find_if(bubbles.begin(), bubbles.end(), [](const Bubble& o) { return !o.rank; }));
 }
 
-void Speech::voice(std::uint64_t who) {
+void Speech::voice(std::uint64_t who, bool new_syllable) {
     Speaker& s = speakers_[who];
-    if (s.mouth_frames > 6) return;  // a new shape every ninth frame
-    s.mouth = int((turn_ += 7) % 3), s.mouth_frames = 15;
+    if (new_syllable) s.mouth = s.mouth == 1 ? 2 : 1, s.mouth_frames = 10;
+    else if (s.mouth) s.mouth_frames = std::max(s.mouth_frames, 4);  // a drawn out one stays open
 }
 
 void Speech::rank_up(std::uint64_t who) {

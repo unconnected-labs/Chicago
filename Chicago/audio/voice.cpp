@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
+#include <utility>
 
 #include <SDL3/SDL.h>
 #include <opus.h>
@@ -23,6 +24,32 @@ float level(const std::int16_t* samples, int count) {
 }
 
 }  // namespace
+
+int Syllables::feed(const std::int16_t* samples, int count) {
+    constexpr int kWindow = 480;  // 10 ms
+    constexpr float kFloor = 0.008f;
+    int out = kNone;
+    for (int at = 0; at < count; at += kWindow) {
+        env_ = (env_ + level(samples + at, std::min(kWindow, count - at))) / 2;
+        ++since_;
+        if (in_) {
+            peak_ = std::max(peak_, env_);
+            if (env_ < kFloor || env_ < peak_ * 0.55f) in_ = false, trough_ = env_;
+        } else {
+            trough_ = std::min(trough_, env_);
+            // nobody says more than a dozen a second
+            if (env_ > kFloor && env_ > trough_ * 1.6f && since_ >= 8) in_ = true, peak_ = env_, since_ = 0, out = kNew;
+        }
+        if (in_ && out == kNone) out = kStill;
+    }
+    return out;
+}
+
+int VoiceChat::beat(std::uint64_t who) {
+    if (!who) return std::exchange(beat_, 0);
+    const auto found = heard_.find(who);
+    return found == heard_.end() ? 0 : std::exchange(found->second.beat, 0);
+}
 
 VoiceChat::VoiceChat() = default;
 
@@ -72,7 +99,8 @@ void VoiceChat::close() {
     stream_ = nullptr;
     wanted_ = asked_ = false;
     waiting_.clear();
-    speaking_ = gate_ = 0;
+    mine_ = {};
+    beat_ = gate_ = 0;
 }
 
 void VoiceChat::feed(const std::int16_t* samples, int count) { waiting_.insert(waiting_.end(), samples, samples + count); }
@@ -99,11 +127,10 @@ std::vector<std::vector<std::uint8_t>> VoiceChat::capture(bool talking, bool ope
     for (; waiting_.size() - used >= std::size_t(kFrame); used += kFrame) {
         const std::int16_t* frame = waiting_.data() + used;
         const bool heard = loud(frame, kFrame);
-        if (speaking_ > 0) --speaking_;
         if (gate_ > 0) --gate_;
         if (open_mic && heard) gate_ = 20;  // 0.4 s past the last of it
         if (!talking && gate_ == 0) continue;
-        if (heard) speaking_ = 8;
+        beat_ = std::max(beat_, mine_.feed(frame, kFrame));
         std::vector<std::uint8_t> packet(kMostPacket);
         const int size = opus_encode(encoder_, frame, kFrame, packet.data() + 2, int(kMostPacket) - 2);
         if (size <= 0) continue;
@@ -113,7 +140,6 @@ std::vector<std::vector<std::uint8_t>> VoiceChat::capture(bool talking, bool ope
         out.push_back(std::move(packet));
     }
     waiting_.erase(waiting_.begin(), waiting_.begin() + std::ptrdiff_t(used));
-    if (!talking && !open_mic) speaking_ = 0;
     return out;
 }
 
@@ -143,6 +169,7 @@ std::vector<std::int16_t> VoiceChat::decode(std::uint64_t who, const std::uint8_
     std::int16_t pcm[kFrame];
     const int got = opus_decode(s.decoder.get(), data + 2, opus_int32(size - 2), pcm, kFrame, 0);
     if (got > 0) out.insert(out.end(), pcm, pcm + got);
+    s.beat = std::max(s.beat, s.syllables.feed(out.data(), int(out.size())));
     return out;
 }
 

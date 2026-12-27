@@ -29,7 +29,6 @@ void Game::step_voice() {
     if (++sweep_wait_ >= kSweepEvery) sweep_wait_ = 0, sweep_players();
     if (!voice_on()) {
         if (talk_.open_already()) talk_.close();
-        if (!speaking_.empty()) speaking_.clear();
         audio_.speakers_clear();
         talk_.clear();
         return;
@@ -42,11 +41,7 @@ void Game::step_voice() {
         talk_.open();
     }
     for (const std::vector<std::uint8_t>& packet : talk_.capture(held_down, open_mic)) session_.send_voice(packet);
-    if (talk_.speaking()) speech_->voice(0);
-    for (auto it = speaking_.begin(); it != speaking_.end();) {
-        speech_->voice(it->first);
-        it = --it->second <= 0 ? speaking_.erase(it) : std::next(it);
-    }
+    if (const int beat = talk_.beat(0)) speech_->voice(0, beat == Syllables::kNew);
 }
 
 void Game::voice_heard(std::uint64_t who, const std::string& packet) {
@@ -64,14 +59,13 @@ void Game::voice_heard(std::uint64_t who, const std::string& packet) {
     }
     gain *= float(options_.slider[kVoiceVolume]) / 100;
     audio_.speaker_push(who, samples.data(), samples.size(), gain);
-    if (gain > 0.01f && VoiceChat::loud(samples.data(), int(samples.size()))) speaking_[who] = 12;
+    if (const int beat = talk_.beat(who); beat && gain > 0.01f) speech_->voice(who, beat == Syllables::kNew);
 }
 
 void Game::forget_player(std::uint64_t who) {
     others_.erase(who);
     their_props_.erase(who);
     speech_->forget(who);
-    speaking_.erase(who);
     talk_.forget(who);
     audio_.speaker_drop(who);
     muted_.erase(who);
@@ -88,7 +82,6 @@ void Game::sweep_players() {
     for (const auto& [id, r] : others_) held_for.insert(id);
     for (const std::uint64_t id : speech_->speakers()) held_for.insert(id);
     for (const std::uint64_t id : talk_.speakers()) held_for.insert(id);
-    for (const auto& [id, left] : speaking_) held_for.insert(id);
     for (const std::uint64_t id : muted_) held_for.insert(id);
     for (const std::uint64_t id : met_) held_for.insert(id);
     for (const std::uint64_t id : held_for) {
@@ -109,7 +102,6 @@ void Game::forget_lobby() {
     their_props_.clear();
     sent_props_.clear();
     speech_->clear();
-    speaking_.clear();
     talk_.close();
     talk_.clear();
     audio_.speakers_clear();

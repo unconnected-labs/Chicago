@@ -18,7 +18,8 @@ public:
     void set_scale(float scale);
     // speed is PlayerData.voice_speed: hundredths of a second a letter
     void say(std::uint64_t who, const std::string& text, double speed);
-    void voice(std::uint64_t who);  // heard this frame: the mouth goes, with no bubble
+    // voice chat heard: the mouth goes with no bubble, once for each syllable as its said
+    void voice(std::uint64_t who, bool new_syllable);
     void rank_up(std::uint64_t who);  // level_bubble.tscn, among their bubbles
     void forget(std::uint64_t who) { speakers_.erase(who); }
     void clear() { speakers_.clear(); }

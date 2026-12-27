@@ -82,7 +82,7 @@ int main() {
         for (std::size_t i = 0; i < tone.size(); ++i) tone[i] = std::int16_t(8000 * std::sin(double(i) * 0.03));
         mouth.feed(tone.data(), int(tone.size()));
         const auto packets = mouth.capture(true, false);
-        CHECK(packets.size() == 5 && mouth.speaking());
+        CHECK(packets.size() == 5 && mouth.beat(0) == Syllables::kNew && mouth.beat(0) == 0);
         for (const auto& packet : packets) ann.session.send_voice(packet), host.session.send_voice(packet);
         pump({&host, &ann}, [&] { return host.find(NetEvent::Voice) && ann.find(NetEvent::Voice); });
         const NetEvent* heard = host.find(NetEvent::Voice);
@@ -94,6 +94,23 @@ int main() {
         std::fill(tone.begin(), tone.end(), std::int16_t(0));
         mouth.feed(tone.data(), int(tone.size()));
         CHECK(mouth.capture(false, true).empty());
+    }
+
+    // a mouth keeps the talkers pace: as many syllables as were said, fed 20 ms at a time
+    for (const int said : {2, 5, 8}) {  // a second, slow to fast
+        Syllables ear;
+        int heard = 0;
+        std::vector<std::int16_t> frame(VoiceChat::kFrame);
+        for (int f = 0; f < 150; ++f) {  // 3 s
+            for (int i = 0; i < VoiceChat::kFrame; ++i) {
+                const double t = double(f * VoiceChat::kFrame + i) / VoiceChat::kRate;
+                const double swell = std::max(std::sin(t * said * 6.283185), 0.0);
+                frame[std::size_t(i)] = std::int16_t(8000 * swell * std::sin(t * 1400));
+            }
+            heard += ear.feed(frame.data(), VoiceChat::kFrame) == Syllables::kNew;
+        }
+        std::printf("syllables: %d a second, heard %d in 3 s\n", said, heard);
+        CHECK(heard == said * 3);
     }
 
     bob.session.join(address, "", "Bob", cosmetics);  // cap is 2
