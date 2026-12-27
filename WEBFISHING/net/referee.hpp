@@ -92,7 +92,7 @@ private:
         struct Return { std::string zone; Vec3 at, entry; };
         std::vector<Return> returns;  // the flags travelled by, newest last
         // fishing
-        bool fishing = false;
+        bool fishing = false, hooked = false;  // hooked: nothing more bites till the line comes in
         Vec3 bobber{};
         bool cloud = false;  // their rain lure rolled a cloud thats not out yet
         Rig rig;

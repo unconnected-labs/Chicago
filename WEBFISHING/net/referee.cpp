@@ -354,7 +354,7 @@ void Referee::line(std::uint64_t id, const Variant& message) {
     Player& p = found->second;
     const Variant *at = message.find("a"), *bait = message.find("b"), *lure = message.find("l");
     if (!at || at->type() != Variant::kVector3 || !bait || !lure || p.zone.empty()) {
-        p.fishing = false;
+        p.fishing = p.hooked = false;
         p.star_worth = 0;  // the line is in, the fight is over
         return;
     }
@@ -369,6 +369,7 @@ void Referee::line(std::uint64_t id, const Variant& message) {
         p.fishing = false;
         return;
     }
+    if (p.hooked) return;
     if (!p.fishing) p.wait = 2 + std::uniform_real_distribution<float>(0, 1)(random_);
     p.fishing = true;
     p.bobber = bobber;
@@ -413,7 +414,7 @@ std::vector<std::pair<std::uint64_t, Variant>> Referee::fish(float dt, const std
         if (!roll_bite(*game, p.rig, *level, p.bobber, p.mover.body.position, spots_in(spots, p.zone),
                        p.failed, random_, bite))
             continue;
-        p.fishing = false;  // hooked, they gotta cast again
+        p.fishing = false, p.hooked = true;  // they gotta cast again
         p.cloud = bite.cloud;
         for (int i = 0; i < (bite.twice ? 2 : 1); ++i)
             p.ledger.grant_catch(*game, bite.fish.id, bite.fish.size, bite.fish.quality, bite.fish.xp);

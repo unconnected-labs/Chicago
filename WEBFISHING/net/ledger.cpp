@@ -410,10 +410,11 @@ int Ledger::apply(const Variant& message, const GameData& game, const Prices& pr
             const bool fresh = baits_.count(id) && !had_baits.count(id);  // comes full
             if (trust || prices.empty() || fresh) {
                 s.left = count;
-            } else if (count > s.said) {
-                const int cost = restock_cost(id, s.said, max_bait_);
+            } else if (count > s.left && (count > s.said || count == max_bait_)) {
+                // filled from what we count: a bait used since their last report still counts
+                const int cost = restock_cost(id, s.left, max_bait_);
                 if (pot >= cost) pot -= cost, s.left = count;
-                else ++refused;
+                else if (count > s.said) ++refused;
             } else {
                 s.left = std::min(s.left, count);
             }

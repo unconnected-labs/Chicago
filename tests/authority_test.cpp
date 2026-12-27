@@ -201,6 +201,11 @@ int main() {
         save.find("bait_inv")->set("cricket", Variant(std::int64_t(5)));
         save.set("money", std::int64_t(50 - restock_cost("cricket", 0, 5)));
         CHECK(tell() == 0 && books.has_bait("cricket") && books.money() == 50 - restock_cost("cricket", 0, 5));
+        // one used and refilled between two reports: their count reads full both times, its still a refill
+        books.use_bait("cricket");
+        const int refill = restock_cost("cricket", 4, 5);
+        save.set("money", std::int64_t(50 - restock_cost("cricket", 0, 5) - refill));
+        CHECK(tell() == 0 && books.bait_left("cricket") == 5);
         std::mt19937 dice(1);
         Reel reel(1, 1, dice);
         reel.challenge(1234);
@@ -377,6 +382,7 @@ int main() {
         std::int64_t left = -1;
         int bites = 0;
         for (int i = 0; i < 4000 && left != 0; ++i) {
+            referee.line(1, {});  // reeled in
             referee.line(1, thrown);
             for (const auto& [to, message] : referee.fish(3, {})) {
                 if (message.find("type")->as_string() == "bite") ++bites;
@@ -384,6 +390,7 @@ int main() {
             }
         }
         CHECK(bites > 0 && left == 0);
+        referee.line(1, {});
         referee.line(1, thrown);
         const auto dry = referee.fish(3, {});
         CHECK(dry.size() == 1 && dry[0].second.find("n")->as_int() == 0);

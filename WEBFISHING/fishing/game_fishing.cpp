@@ -160,6 +160,7 @@ void Game::tell_line() {
         return;
     }
     if (state_ != State::Waiting) {
+        if (state_ == State::Bite || state_ == State::Reeling) return;  // still out, the fights on it
         if (line_out_) session_.send_line(Variant::dictionary({}));
         line_out_ = false;
         return;
