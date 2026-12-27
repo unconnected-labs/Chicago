@@ -480,7 +480,7 @@ void Game::interact() {
     if (state_ != State::Walking) return;
     if (const Placed* raft = island_here()) {
         const std::string name = raft->code;
-        const Return back{zone_, body_.position, mover_.entry};  // where you stood, the server has the same
+        const Return back{zone_, raft->at + Vec3{0, 1.257f, 0}, mover_.entry};  // at the flag, the server has the same
         doors_.start([this, name, back] {
             if (returns_.size() >= 16) returns_.erase(returns_.begin());
             returns_.push_back(back);

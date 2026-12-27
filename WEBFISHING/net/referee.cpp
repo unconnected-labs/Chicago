@@ -108,9 +108,12 @@ bool Referee::warp(std::uint64_t id, const std::string& zone, const std::string&
     }
     // by a flag, theirs or anyone elses
     bool by_flag = false;
+    Vec3 flag{};  // the nearest one, which is where coming back puts you
+    float flag_far = 1e9f;
     auto flags = [&](const std::vector<Prop>& list) {
         for (const Prop& q : list)
-            by_flag = by_flag || (q.zone == p.zone && zone == q.code + "_zone" && near(q.at, here, 8));
+            if (q.zone == p.zone && zone == q.code + "_zone" && near(q.at, here, 8))
+                if (const float far = length(q.at - here); far < flag_far) by_flag = true, flag = q.at, flag_far = far;
     };
     for (const auto& [other, o] : players_) flags(o.props);
     flags(host_);
@@ -121,14 +124,14 @@ bool Referee::warp(std::uint64_t id, const std::string& zone, const std::string&
     if (!allowed) return false;
     if (by_flag) {
         if (p.returns.size() >= 16) p.returns.erase(p.returns.begin());
-        p.returns.push_back({p.zone, here, p.mover.entry});
+        p.returns.push_back({p.zone, flag + Vec3{0, 1.257f, 0}, p.mover.entry});
     }
     if (home && spawn != "boat_exit") p.returns.clear();
     if (!p.zone.empty()) p.left[p.zone] = here;
     p.zone = zone;
     place_mover(*to, p.mover, spawn);
     p.drowned = false;
-    // coming back to the flag: where the player says
+    // coming back: to the flag itself like the orignal, even one poked through a wall
     if (back_by_flag) {
         const Player::Return ret = p.returns.back();
         p.returns.pop_back();
