@@ -54,7 +54,7 @@ const ChoiceText& choice_text(int choice) {
         {"Voice Chat: ", {"Disabled", "Enabled"}, "Voice Chat",
          "Talk and be heard in a lobby. Disabled, your microphone is never opened and no one is heard."},
         {"Voice Input: ", {"Push to Talk", "Open Mic"}, "Voice Input",
-         "Push to Talk sends your voice only while its key is held. Open Mic sends it whenever you make a sound."},
+         "Push to Talk sends your voice only while its key or the mic button is held. Open Mic sends it whenever you make a sound."},
         {"Hear Voices: ", {"Nearby", "Everyone"}, "Hear Voices",
          "Nearby: voices fade with distance. Everyone: the whole area is as loud as standing beside you."},
         {"Discord Status: ", {"Hidden", "Shown"}, "Discord Status",

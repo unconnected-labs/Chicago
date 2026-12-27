@@ -731,10 +731,10 @@ void Game::draw(std::vector<Quad>& out) {
     // the microphone, beside the hotbar (a phone has its button)
     if (mic_shown()) {
         const Rect r = mic_button();
-        const bool over = !wants_mouse_capture() && r.contains(mouse_x_ / scale_, mouse_y_ / scale_);
+        const bool over = mic_held_ || (!wants_mouse_capture() && r.contains(mouse_x_ / scale_, mouse_y_ / scale_));
         const float grow = over ? 4.0f : 0.0f;
         out.push_back(box_quad(r.grown(grow, grow), scale_, kCream, 32));
-        out.push_back(box_quad(r.grown(grow - 5, grow - 5), scale_, kGreen, 28));
+        out.push_back(box_quad(r.grown(grow - 5, grow - 5), scale_, mic_held_ ? kOlive : kGreen, 28));
         draw_mic(out, scale_, r.x + r.w / 2, r.y + r.h / 2, over ? 36.0f : 32.0f, voice_muted_);
         if (talk_.no_mic() && !voice_muted_) text(out, "no mic", r.x + r.w / 2, r.y - 22, kCream, true);
     }

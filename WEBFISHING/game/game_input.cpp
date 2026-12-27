@@ -88,6 +88,12 @@ void Game::event(const SDL_Event& event) {
         }
         return;
     }
+    // let go of the mic button, wherever the mouse is by now
+    if (mic_held_ && event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_LEFT) {
+        mic_held_ = false;
+        return;
+    }
+    if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) mic_held_ = false;
     if ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) &&
         event.button.button == SDL_BUTTON_RIGHT)
         right_held_ = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
@@ -397,7 +403,11 @@ void Game::event(const SDL_Event& event) {
             state_ != State::Reeling) {
             if (mic_shown() && mic_button().contains(event.button.x / scale_, event.button.y / scale_)) {
                 sound(sfxMenuA, -4);
-                return toggle_voice_mute();
+                // push to talk: held, it talks (muted, pressing unmutes too). open mic: it mutes
+                const bool hold = options_.choice[kVoiceMode] != 1;
+                if (!hold || voice_muted_) toggle_voice_mute();
+                mic_held_ = hold;
+                return;
             }
             int slot = 0;
             switch (hud_->click(event.button.x / scale_, event.button.y / scale_, width_, height_, slot)) {

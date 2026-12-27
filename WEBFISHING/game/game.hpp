@@ -270,7 +270,7 @@ private:
     void draw_skate(std::vector<Quad>& out);
     // voice chat, and clearing out what players no longer here left behind
     VoiceChat talk_;
-    bool voice_muted_ = false;
+    bool voice_muted_ = false, mic_held_ = false;  // held: the mouse is on the mic button, push to talk
     std::map<std::uint64_t, int> unmet_;          // ticks an entry has waited for its player
     std::set<std::uint64_t> met_;                 // players seen in this lobby
     int sweep_wait_ = 0;
