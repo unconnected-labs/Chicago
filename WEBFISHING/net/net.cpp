@@ -205,6 +205,7 @@ bool Session::start(unsigned short port, int connections) {
 
 void Session::leave() {
     wallet_ = {};
+    host_props_ = {};
     puzzle_ = {};
     probe_.clear();
     peer_.reset();
@@ -507,6 +508,10 @@ void Session::send_respawn() {
 
 void Session::send_props(const Variant& list) {
     if (mode_ == Mode::Joined) send(host_id_, V::dictionary({{"type", "props"}, {"l", list}}), true);
+    if (mode_ != Mode::Hosting) return;
+    host_props_ = list;
+    if (referee_) referee_->host_props(list);
+    send_all(V::dictionary({{"type", "placed"}, {"id", std::int64_t(id_)}, {"l", list}}), true);
 }
 
 void Session::send_line(const Variant& line) {
@@ -770,6 +775,15 @@ void Session::accept(const NetPlayer& player, std::vector<NetEvent>* out) {
     members_[player.id] = {};
     strangers_.erase(player.id);
     if (referee_) referee_->add(player.id);
+    // what already stands
+    if (referee_) {
+        auto show = [&](std::uint64_t whose, const V& list) {
+            if (list.is_array() && !list.items().empty())
+                send(player.id, V::dictionary({{"type", "placed"}, {"id", std::int64_t(whose)}, {"l", list}}), true);
+        };
+        for (const NetPlayer& p : players_) show(p.id, referee_->placed(p.id));
+        show(id_, host_props_);
+    }
     // a server has no canvas of its own to show a newcomer, only its memory
     if (dedicated_)
         for (const auto& [key, drawing] : chalk_) {
@@ -898,7 +912,13 @@ void Session::from_client(std::uint64_t from, const std::string& type, const V& 
                     send(from, *answer, true);
             }
     } else if (type == "props") {
-        if (const V* list = message.find("l"); referee_ && list && list->is_array()) referee_->props(from, *list);
+        if (const V* list = message.find("l"); referee_ && list && list->is_array()) {
+            referee_->props(from, *list);
+            // only what was let stand goes any further
+            const V stands = referee_->placed(from);
+            send_all(V::dictionary({{"type", "placed"}, {"id", std::int64_t(from)}, {"l", stands}}), true, from);
+            if (!dedicated_) out.push_back({NetEvent::Props, from, {}, stands});
+        }
     } else if (type == "state") {
         const V* data = message.find("data");
         if (!data) return;
@@ -1000,6 +1020,8 @@ void Session::client_message(const V& message, std::vector<NetEvent>& out) {
         out.push_back({NetEvent::Reset, host_id_});
     } else if (type == "bite") {
         if (const V* d = message.find("d")) out.push_back({NetEvent::Bite, host_id_, {}, *d});
+    } else if (type == "placed") {
+        if (const V* list = message.find("l"); list && list->is_array()) out.push_back({NetEvent::Props, id, {}, *list});
     } else if (type == "refused") {
         out.push_back({NetEvent::Refused, host_id_});
     } else if (type == "rolled") {

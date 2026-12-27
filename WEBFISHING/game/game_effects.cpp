@@ -295,8 +295,8 @@ void Game::bushes() {
             audio_.say(leaves_, std::pow(10.0f, db / 20), roll(0.91f, 1.1f), Audio::kSfx, 7000);
         };
         for (const Level::Bush& bush : level_.bushes) at_bush(bush.at, bush.scale);
-        for (const Placed& p : props_)
-            if (p.zone == zone_ && p.code == "bush") at_bush(p.at, 1);
+        for (const Placed* p : props_here())
+            if (p->code == "bush") at_bush(p->at, 1);
     };
     touch(0, body_.position);
     for (const auto& [id, r] : others_)

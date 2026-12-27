@@ -629,6 +629,10 @@ private:
     // a prop goes: with a bounce, and the stall in a spray of dirt
     void leave_prop(const Placed& prop);
     std::vector<Placed> props_;
+    std::map<std::uint64_t, std::vector<Placed>> their_props_;  // everyone elses, as the host says
+    std::vector<const Placed*> props_here() const;  // all of them in this zone, yours and theirs
+    void heard_props(std::uint64_t who, const Variant& list);
+    std::string sent_props_;  // what the others last heard of ours
     // game_lantern.cpp
     std::int64_t lantern_oil(std::int64_t ref) const;
     const Placed* lantern_placed(std::int64_t ref) const;

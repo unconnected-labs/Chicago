@@ -54,9 +54,8 @@ void Game::perform(const std::string& id, const char* face) {
 }
 
 const Game::Placed* Game::island_here() const {
-    for (const Placed& p : props_)
-        if (p.zone == zone_ && p.code.starts_with("island_") && length(p.at + Vec3{0, 1, 0} - body_.position) < 1.3f)
-            return &p;
+    for (const Placed* p : props_here())
+        if (p->code.starts_with("island_") && length(p->at + Vec3{0, 1, 0} - body_.position) < 1.3f) return p;
     return nullptr;
 }
 
@@ -448,8 +447,8 @@ const Exit* Game::exit_here() const {
 
 const Level::Npc* Game::npc_here() const {
     // a portable bait station brings its own seller
-    for (const Placed& p : props_)
-        if (p.zone == zone_ && p.code == "portable_bait" && length(p.at + Vec3{0, 1, 0} - body_.position) < 2.5f) {
+    for (const Placed* one : props_here())
+        if (const Placed& p = *one; p.code == "portable_bait" && length(p.at + Vec3{0, 1, 0} - body_.position) < 2.5f) {
             // npc_sell_small one up and half a turn round from the prop
             const Xform npc = Xform::yaw(p.yaw + kPi, p.at + Vec3{0, 1, 0});
             const Xform inner = Xform::yaw(kPi / 2, {0, -1, 0}) *

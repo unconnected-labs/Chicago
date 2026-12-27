@@ -71,6 +71,8 @@ void Game::net(const NetEvent& event) {
         correct(event.data);
     } else if (event.type == NetEvent::Bite) {
         if (Bite bite; unpack_bite(event.data, bite) && saves_.game().items.count(bite.fish.id)) hooked(bite);
+    } else if (event.type == NetEvent::Props) {
+        heard_props(event.id, event.data);
     } else if (event.type == NetEvent::Refused) {
         // once a minute is plenty
         if (refused_wait_ == 0) notify("the server didnt count somthing you got. you keep it, but cant gift it here"), refused_wait_ = 3600;

@@ -154,8 +154,8 @@ std::vector<Renderer::Light> Game::lamps() const {
         if (r.lantern) carried(r.anim, r.input, r.position, r.yaw, r.carried_power);
         if (r.lamp_down) lamp(r.lamp_at + Vec3{0, 0.4f, 0}, r.lamp_power);
     }
-    for (const Placed& p : props_)
-        if (p.zone == zone_ && p.code == "campfire" && !doused(p.at)) {
+    for (const Placed* one : props_here())
+        if (const Placed& p = *one; p.code == "campfire" && !doused(p.at)) {
             const float flicker = 1 + 0.08f * std::sin(anim_.clock * 11) + 0.05f * std::sin(anim_.clock * 23);
             out.push_back({{p.at.x, p.at.y + 0.9f, p.at.z}, flicker, {}, -1, {1.15f, 0.62f, 0.24f}, 11});
         }

@@ -173,6 +173,8 @@ void Game::leave() {
     hush();
     music_phase_ = 0;
     leaving_.clear();
+    their_props_.clear();
+    sent_props_.clear();
     if (roar_ >= 0) audio_.loop(roar_, 0, false);
     if (void_sound_ >= 0) audio_.loop(void_sound_, 0, false);
     active_ = false;
@@ -377,6 +379,8 @@ void Game::step() {
         leave_prop(p);
         return true;
     });
+    for (auto& [who, list] : their_props_)
+        for (Placed& p : list) ++p.age;
     std::erase_if(leaving_, [](Placed& p) { return ++p.age >= 15; });
     stand_props();
     step_prop_noise();

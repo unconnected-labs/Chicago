@@ -297,5 +297,54 @@ int main() {
     reset = false;
     client.send_warp("../../etc", "start");
     CHECK(pump([&] { return reset; }));
+    // someone elses island flag: they see it, stand by it and travel, late comers too
+    {
+        Session owner, late;
+        owner.set_zones(zones);
+        late.set_zones(zones);
+        owner.join("127.0.0.1:" + std::to_string(server.port()), "", "Cat", Variant::dictionary());
+        bool in = false, seen = false, told = false;
+        std::string zone;
+        auto both = [&](int rounds) {
+            for (int i = 0; i < rounds; ++i) {
+                server.update(0.01f);
+                for (const NetEvent& e : client.update(0.01f)) {
+                    seen = seen || (e.type == NetEvent::Props && e.data.items().size() == 1);
+                    if (e.type == NetEvent::Correction) acks.push_back(e.data), zone = e.data.find("z")->as_string();
+                }
+                for (const NetEvent& e : owner.update(0.01f)) in = in || e.type == NetEvent::Joined;
+                for (const NetEvent& e : late.update(0.01f))
+                    told = told || (e.type == NetEvent::Props && e.data.items().size() == 1);
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+        };
+        for (int i = 0; i < 100 && !in; ++i) both(5);
+        CHECK(in);
+        owner.send_warp("main_zone", "start");
+        client.send_warp("main_zone", "start");
+        both(20);
+        Vec3 flag{};
+        {
+            Mover spawned;
+            place_mover(level, spawned, "start");
+            flag = spawned.body.position;
+        }
+        Variant one = Variant::array();
+        one.items() = {Variant("island_tiny"), Variant::vector3(flag.x, flag.y - 1, flag.z), Variant(0.0), Variant("main_zone")};
+        Variant list = Variant::array();
+        list.items().push_back(one);
+        owner.send_props(list);
+        both(30);
+        CHECK(seen);
+        client.send_warp("island_tiny_zone", "island_tiny_entrance");
+        client.send_input(keys(0, 0, 2, 1));
+        both(40);
+        CHECK(zone == "island_tiny_zone");
+        late.join("127.0.0.1:" + std::to_string(server.port()), "", "Dee", Variant::dictionary());
+        for (int i = 0; i < 100 && !told; ++i) both(5);
+        CHECK(told);
+        owner.leave(), late.leave();
+        both(30);
+    }
     std::puts("authority ok");
 }

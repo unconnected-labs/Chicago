@@ -52,19 +52,22 @@ const Level* Referee::level(const std::string& zone) {
 const Level* Referee::level_for(Player& p) {
     const Level* base = level(p.zone);
     if (!base) return nullptr;
-    const bool any = std::any_of(p.props.begin(), p.props.end(),
-                                 [&](const Prop& q) { return q.zone == p.zone && shapes_.count(q.code); });
-    if (!any) return p.own.reset(), base;
-    if (!p.own || p.own_zone != p.zone) {
-        p.own = std::make_unique<Level>(*base);
-        p.own_zone = p.zone;
-        for (const Prop& q : p.props) {
-            if (q.zone != p.zone) continue;
-            const auto [first, last] = shapes_.equal_range(q.code);
-            for (auto it = first; it != last; ++it) p.own->add_shape(it->second, q.at, q.yaw);
-        }
+    if (const auto found = propped_.find(p.zone); found != propped_.end()) return found->second.get();
+    // everyones props are solid to everyone
+    std::vector<const Prop*> here;
+    auto take = [&](const std::vector<Prop>& list) {
+        for (const Prop& q : list)
+            if (q.zone == p.zone && shapes_.count(q.code)) here.push_back(&q);
+    };
+    for (const auto& [id, other] : players_) take(other.props);
+    take(host_);
+    if (here.empty()) return base;
+    auto made = std::make_unique<Level>(*base);
+    for (const Prop* q : here) {
+        const auto [first, last] = shapes_.equal_range(q->code);
+        for (auto it = first; it != last; ++it) made->add_shape(it->second, q->at, q->yaw);
     }
-    return p.own.get();
+    return (propped_[p.zone] = std::move(made)).get();
 }
 
 void Referee::update(float dt) {
@@ -101,10 +104,14 @@ bool Referee::warp(std::uint64_t id, const std::string& zone, const std::string&
                 allowed = allowed || (s.kind == SpotKind::Portal && near(s.at, here - Vec3{0, kFeet, 0}, 4));
         // by a raft they have put down
     }
-    // by a flag they have put down
+    // by a flag, theirs or anyone elses
     bool by_flag = false;
-    for (const Prop& q : p.props)
-        by_flag = by_flag || (q.zone == p.zone && zone == q.code + "_zone" && near(q.at, here, 8));
+    auto flags = [&](const std::vector<Prop>& list) {
+        for (const Prop& q : list)
+            by_flag = by_flag || (q.zone == p.zone && zone == q.code + "_zone" && near(q.at, here, 8));
+    };
+    for (const auto& [other, o] : players_) flags(o.props);
+    flags(host_);
     const bool back_by_flag = spawn == "boat_exit" && !p.returns.empty() && p.returns.back().zone == zone;
     allowed = allowed || by_flag || back_by_flag;
     if (const Level* from = p.zone.empty() ? nullptr : level_for(p); from && !allowed)
@@ -117,7 +124,6 @@ bool Referee::warp(std::uint64_t id, const std::string& zone, const std::string&
     if (home && spawn != "boat_exit") p.returns.clear();
     if (!p.zone.empty()) p.left[p.zone] = here;
     p.zone = zone;
-    p.own.reset();
     place_mover(*to, p.mover, spawn);
     p.drowned = false;
     // coming back to the flag: where the player says
@@ -185,19 +191,44 @@ void Referee::props(std::uint64_t id, const Variant& list) {
     if (found == players_.end()) return;
     Player& p = found->second;
     const std::vector<Prop> had = std::exchange(p.props, {});
-    p.own.reset();
-    for (const Variant& one : list.items()) {
-        const auto& v = one.items();
-        if (p.props.size() >= 16 || v.size() != 4 || v[1].type() != Variant::kVector3) continue;
-        const Prop q{v[0].as_string().substr(0, 48), {v[1].x(), v[1].y(), v[1].z()}, float(v[2].as_real()),
-                     v[3].as_string().substr(0, 32)};
-        if (!std::isfinite(q.at.x + q.at.y + q.at.z + q.yaw)) continue;
+    for (const Prop& q : read_props(list)) {
         // one already standing stays
         const bool stood = std::any_of(had.begin(), had.end(), [&](const Prop& o) {
             return o.code == q.code && o.zone == q.zone && near(o.at, q.at, 0.05f);
         });
         if (stood || (q.zone == p.zone && near(q.at, p.mover.body.position, 8))) p.props.push_back(q);
     }
+    propped_.clear();
+}
+
+std::vector<Referee::Prop> Referee::read_props(const Variant& list) {
+    std::vector<Prop> out;
+    for (const Variant& one : list.items()) {
+        const auto& v = one.items();
+        if (out.size() >= 16 || v.size() != 4 || v[1].type() != Variant::kVector3) continue;
+        const Prop q{v[0].as_string().substr(0, 48), {v[1].x(), v[1].y(), v[1].z()}, float(v[2].as_real()),
+                     v[3].as_string().substr(0, 32)};
+        if (std::isfinite(q.at.x + q.at.y + q.at.z + q.yaw)) out.push_back(q);
+    }
+    return out;
+}
+
+void Referee::host_props(const Variant& list) {
+    run();
+    host_ = read_props(list);
+    propped_.clear();
+}
+
+Variant Referee::placed(std::uint64_t id) const {
+    Variant out = Variant::array();
+    const auto found = players_.find(id);
+    if (found == players_.end()) return out;
+    for (const Prop& q : found->second.props) {
+        Variant one = Variant::array();
+        one.items() = {Variant(q.code), Variant::vector3(q.at.x, q.at.y, q.at.z), Variant(double(q.yaw)), Variant(q.zone)};
+        out.items().push_back(std::move(one));
+    }
+    return out;
 }
 
 void Referee::punch(std::uint64_t by, Vec3 from, float yaw, const std::string& zone, bool super) {

@@ -263,8 +263,8 @@ void Game::build_actors() {
         if (level_.water_surface(x, z, body_.position.y + 10, surface)) ground = land ? std::max(ground, surface) : surface;
         characters_->draw_preview(frame_, {x, ground + 0.05f, z}, int(anim_.clock * 4));
     }
-    for (const Placed& prop : props_)
-        if (prop.zone == zone_ && seen(prop.at, 6)) {
+    for (const Placed* one : props_here())
+        if (const Placed& prop = *one; seen(prop.at, 6)) {
             if (prop.code.rfind("fish_trap", 0) == 0) draw_buddy(prop);
             else characters_->draw_prop(frame_, prop.code, prop.at, prop.yaw, pop(prop.age));
             if (prop.code == "campfire" && !doused(prop.at)) draw_campfire(prop.at, prop.yaw);

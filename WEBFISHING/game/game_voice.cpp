@@ -69,6 +69,7 @@ void Game::voice_heard(std::uint64_t who, const std::string& packet) {
 
 void Game::forget_player(std::uint64_t who) {
     others_.erase(who);
+    their_props_.erase(who);
     speech_->forget(who);
     speaking_.erase(who);
     talk_.forget(who);
@@ -105,6 +106,8 @@ void Game::sweep_players() {
 void Game::forget_lobby() {
     voice_muted_ = saves_.voice_muted();
     others_.clear();
+    their_props_.clear();
+    sent_props_.clear();
     speech_->clear();
     speaking_.clear();
     talk_.close();

@@ -3,21 +3,67 @@
 
 namespace chicago {
 
-void Game::stand_props() {
-    std::string now = zone_;
+std::vector<const Game::Placed*> Game::props_here() const {
+    std::vector<const Placed*> out;
     for (const Placed& p : props_)
-        if (p.zone == zone_) now += ' ' + p.code + std::to_string(p.at.x) + std::to_string(p.at.z);
+        if (p.zone == zone_) out.push_back(&p);
+    for (const auto& [who, list] : their_props_) {
+        if (blocked_ids_.count(who)) continue;
+        for (const Placed& p : list)
+            if (p.zone == zone_) out.push_back(&p);
+    }
+    return out;
+}
+
+void Game::heard_props(std::uint64_t who, const Variant& list) {
+    std::vector<Placed>& theirs = their_props_[who];
+    std::vector<Placed> now;
+    for (const Variant& one : list.items()) {
+        const auto& v = one.items();
+        if (now.size() >= 16 || v.size() != 4 || v[1].type() != Variant::kVector3) continue;
+        Placed p{};
+        p.code = v[0].as_string().substr(0, 48), p.zone = v[3].as_string().substr(0, 32);
+        p.at = {v[1].x(), v[1].y(), v[1].z()}, p.yaw = float(v[2].as_real());
+        if (!std::isfinite(p.at.x + p.at.y + p.at.z + p.yaw)) continue;
+        if (p.code.rfind("lantern", 0) == 0) continue;  // those come with their oil, in the state
+        if (std::none_of(saves_.game().items.begin(), saves_.game().items.end(),
+                         [&](const auto& item) { return item.second.prop_code == p.code; }))
+            continue;
+        const auto had = std::find_if(theirs.begin(), theirs.end(), [&](const Placed& o) {
+            return o.code == p.code && o.zone == p.zone && length(o.at - p.at) < 0.05f;
+        });
+        if (had != theirs.end()) p.age = had->age, theirs.erase(had);
+        now.push_back(p);
+    }
+    for (const Placed& gone : theirs) leave_prop(gone);
+    theirs = std::move(now);
+}
+
+void Game::stand_props() {
+    // the others hear of ours, wherever they stand
+    if (session_.connected() && !session_.offline()) {
+        std::string mine = "-";
+        for (const Placed& p : props_)
+            mine += p.zone + ' ' + p.code + std::to_string(p.at.x) + std::to_string(p.at.z);
+        if (mine != sent_props_) {
+            sent_props_ = mine;
+            Variant list = Variant::array();
+            for (const Placed& p : props_) {
+                Variant one = Variant::array();
+                one.items() = {Variant(p.code), Variant::vector3(p.at.x, p.at.y, p.at.z), Variant(double(p.yaw)),
+                               Variant(p.zone)};
+                list.items().push_back(one);
+            }
+            session_.send_props(list);
+        }
+    } else {
+        sent_props_.clear();
+    }
+    const std::vector<const Placed*> here = props_here();
+    std::string now = zone_;
+    for (const Placed* p : here) now += ' ' + p->code + std::to_string(p->at.x) + std::to_string(p->at.z);
     if (now == standing_) return;
     standing_ = now;
-    if (predicting()) {
-        Variant list = Variant::array();
-        for (const Placed& p : props_) {
-            Variant one = Variant::array();
-            one.items() = {Variant(p.code), Variant::vector3(p.at.x, p.at.y, p.at.z), Variant(double(p.yaw)), Variant(p.zone)};
-            list.items().push_back(one);
-        }
-        session_.send_props(list);
-    }
     if (prop_shapes_.empty()) {
         for (const char* file : {".chicago_export/zones/props.txt", "engine/assets/mods/skate_shapes.txt"}) {
             std::ifstream in(game_ + file);
@@ -27,10 +73,9 @@ void Game::stand_props() {
         }
     }
     level_.clear_added();
-    for (const Placed& p : props_) {
-        if (p.zone != zone_) continue;
-        const auto [first, last] = prop_shapes_.equal_range(p.code);
-        for (auto it = first; it != last; ++it) level_.add_shape(it->second, p.at, p.yaw);
+    for (const Placed* p : here) {
+        const auto [first, last] = prop_shapes_.equal_range(p->code);
+        for (auto it = first; it != last; ++it) level_.add_shape(it->second, p->at, p->yaw);
     }
 }
 
@@ -189,8 +234,8 @@ void Game::draw_props(std::vector<Quad>& out) {
 // the campfire crackles (unit_size 1.5, 40 away at most)
 void Game::step_prop_noise() {
     float loudest = -80;
-    for (const Placed& p : props_) {
-        if (p.zone != zone_) continue;
+    for (const Placed* one : props_here()) {
+        const Placed& p = *one;
         const float far = std::max(length(p.at + Vec3{0, 0.47f, 0} - eye_), 0.1f);
         if (p.code == "campfire" && far < 40 && !doused(p.at))
             loudest = std::max(loudest, std::min(1.0f, 20 * std::log10(1.5f / far)) + 20 * std::log10(1 - far / 40));

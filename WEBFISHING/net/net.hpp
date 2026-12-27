@@ -75,7 +75,8 @@ struct NetEvent {
         Bite,         // client: `data` is what the host rolled on your line
         Rolled,       // client: `data` answers a roll you asked for
         Summon,       // host: a rain lure made a cloud at `data`
-        Refused       // client: the server didnt count something of yours
+        Refused,      // client: the server didnt count something of yours
+        Props         // what player `id` has put down, the whole list in `data`
     };
     Type type;
     std::uint64_t id = 0;
@@ -230,6 +231,7 @@ private:
     std::vector<LobbyListing> listings_;
     std::vector<NetEvent> queued_;
     std::unique_ptr<Referee> referee_;
+    Variant host_props_;  // the hosts own, for late comers
     WalletSent wallet_;  // what the host has heard of ours
     std::filesystem::path zones_;
     std::string version_;

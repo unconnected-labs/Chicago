@@ -21,7 +21,7 @@ public:
     explicit Referee(std::filesystem::path zones);
 
     void add(std::uint64_t id) { players_[id]; }
-    void remove(std::uint64_t id) { players_.erase(id); }
+    void remove(std::uint64_t id) { players_.erase(id), propped_.clear(); }
     // real time passing: each player may only move as many ticks as have gone by
     void update(float dt);
 
@@ -31,6 +31,8 @@ public:
     void inputs(std::uint64_t id, const Variant& list);
     void respawn(std::uint64_t id);
     void props(std::uint64_t id, const Variant& list);  // what they have placed
+    void host_props(const Variant& list);  // the host's own, taken as they come
+    Variant placed(std::uint64_t id) const;  // what of theirs stands, for everyone else
     void punch(std::uint64_t by, Vec3 from, float yaw, const std::string& zone, bool super);
     // "Griefable: Disallowed": gloves pass them by
     void spare(std::uint64_t id, bool spared);
@@ -78,8 +80,6 @@ private:
         std::map<std::string, Vec3> left;  // where each zone was left from
         struct Return { std::string zone; Vec3 at, entry; };
         std::vector<Return> returns;  // the flags travelled by, newest last
-        std::unique_ptr<Level> own;  // the zone with their props standing in it
-        std::string own_zone;
         // fishing
         bool fishing = false;
         Vec3 bobber{};
@@ -94,9 +94,13 @@ private:
     const GameData* data();
     const Level* level(const std::string& zone);
     const Level* level_for(Player& player);
+    static std::vector<Prop> read_props(const Variant& list);
 
     std::filesystem::path zones_;
     std::map<std::string, std::unique_ptr<Level>> levels_;
+    // each zone with everybodys props standing in it, built again when any change
+    std::map<std::string, std::unique_ptr<Level>> propped_;
+    std::vector<Prop> host_;
     std::multimap<std::string, std::string> shapes_;  // zones/props.txt
     std::map<std::uint64_t, Player> players_;
     std::optional<GameData> data_;
