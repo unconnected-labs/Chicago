@@ -187,6 +187,13 @@ void Game::fish() {
     if (--wallet_wait_ <= 0) tell_wallet();
     // dialogue.gd fades the box by a fifth of the way each frame
     story_alpha_ += ((state_ == State::Show ? 1.0f : 0.0f) - story_alpha_) * 0.2f;
+    // flung off (a super boxing glove will): the line comes in. a cast only goes 9
+    if ((state_ == State::Cast || state_ == State::Waiting || state_ == State::Bite || state_ == State::Reeling) &&
+        std::hypot(body_.position.x - bobber_.x, body_.position.z - bobber_.z) > 12) {
+        reel_.reset();
+        notify("you got too far from your line");
+        retract();
+    }
     switch (state_) {
     case State::Walking:
         if (clicked_ && !equip_timer_ && !rod_out_ && held_ref_ != 0 && !in_menu()) use_tool(item_id(held_ref_));
