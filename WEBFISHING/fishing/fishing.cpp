@@ -200,7 +200,7 @@ void add_xp(Variant& player, std::int64_t amount) {
     };
     while (level < kMaxLevel && xp >= goal(level)) {
         xp -= goal(level++);
-        if (level % 5 == 0 && level <= 45) unlock_cosmetic(player, "title_rank_" + std::to_string(level));
+        if (level % 5 == 0 && level <= 50) unlock_cosmetic(player, "title_rank_" + std::to_string(level));
     }
     player.set("level", level);
     player.set("xp", xp);

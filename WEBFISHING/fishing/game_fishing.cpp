@@ -320,8 +320,9 @@ void Game::fish() {
         }
         if (bite_.cloud &&
             std::none_of(spots_.begin(), spots_.end(), [](const Spot& s) { return s.kind == SpotKind::TinyCloud; })) {
-            // only the host's clouds are seen by everyone
-            spawn(SpotKind::TinyCloud, body_.position + Vec3{0, 4.5f, 0}, 0);
+            // the host puts it up so everyone gets the rain
+            if (remote()) session_.send_roll(Variant::dictionary({{"k", "cloud"}}));
+            else spawn(SpotKind::TinyCloud, body_.position + Vec3{0, 4.5f, 0}, 0);
             notify("You've summoned a raincloud!");
         }
         saves_.quick_save();

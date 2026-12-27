@@ -21,6 +21,8 @@ bool walling(SkateMove m) { return m == SkateMove::WallLeft || m == SkateMove::W
 void Game::give_free_looks() {
     Variant* list = saves_.player().find("cosmetics_unlocked");
     if (!list) return;
+    // rank 50 used to skip its title
+    if (const Variant* level = saves_.player().find("level"); level && level->as_int() >= 50) unlock_cosmetic(saves_.player(), "title_rank_50");
     for (const char* id : {"pcolor_twi_cream", "scolor_twi_cream", "pattern_siamese", "pattern_wireframe"}) {
         bool had = false;
         for (const Variant& e : list->items()) had |= e.as_string() == id;

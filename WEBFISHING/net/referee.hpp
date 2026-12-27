@@ -40,6 +40,11 @@ public:
 
     // a line in the water, or pulled out of it
     void line(std::uint64_t id, const Variant& message);
+    bool anyone_fishing() const {
+        for (const auto& [id, p] : players_)
+            if (p.fishing) return true;
+        return false;
+    }
     // runs everyones fish timer, gives back who got a bite
     std::vector<std::pair<std::uint64_t, Variant>> fish(float dt, const std::vector<Spot>& spots);
     // digs, scratch tickets, chests, buddies. nothing back means no
@@ -68,11 +73,12 @@ private:
         std::string own_zone;
         // fishing
         bool fishing = false;
-        Vec3 bobber{};
+        Vec3 bobber{}, stood{};  // where the line went, and where they were then
+        bool cloud = false;  // their rain lure rolled a cloud thats not out yet
         Rig rig;
         float failed = 0, wait = 0;
         // how many more of each roll they can have right now
-        float digs = 3, tickets = 3, chests = 3, buddies = 16;
+        float digs = 3, tickets = 3, chests = 3, buddies = 0;
         std::vector<Vec3> dug;
     };
     const GameData* data();

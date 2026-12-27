@@ -53,6 +53,18 @@ int main() {
         CHECK(ask("dig") && !ask("dig"));  // only once
         CHECK(ask("ticket") && ask("ticket") && ask("ticket") && !ask("ticket"));
         CHECK(!ask("money"));
+        CHECK(!ask("cloud"));  // no rain lure bite, no cloud
+        // no bucket down, no buddy catch
+        const Variant buddy = Variant::dictionary({{"k", "buddy"}, {"l", std::int64_t(1)}, {"o", std::int64_t(0)}, {"r", std::int64_t(7)}});
+        referee.update(60);
+        CHECK(!referee.roll(1, buddy, {}));
+        Variant bucket = Variant::array();
+        bucket.items() = {Variant("fish_trap"), Variant::vector3(at.x, at.y, at.z), Variant(0.0), Variant("main_zone")};
+        Variant props = Variant::array();
+        props.items().push_back(bucket);
+        referee.props(1, props);
+        referee.update(60);
+        CHECK(referee.roll(1, buddy, {}) && !referee.roll(1, buddy, {}));
         CHECK(!referee.roll(1, Variant::dictionary({{"k", "dig"}, {"a", Variant::vector3(at.x + 50, at.y, at.z)}}), {}));
         // no water under the bobber, no bite ever
         referee.line(1, Variant::dictionary({{"a", Variant::vector3(at.x, at.y, at.z)}, {"b", "worms"}, {"l", ""}}));

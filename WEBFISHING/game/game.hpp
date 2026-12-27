@@ -113,7 +113,7 @@ private:
     enum Sound { sfxStep, sfxStepRun, sfxEquip, sfxSplash, sfxSplashSmall, sfxLand, sfxJump, sfxDiveWoosh, sfxDiveScrape, sfxReelSlow,
                  sfxReelFast, sfxWoosh, sfxStrum, sfxMenuA, sfxMenuB, sfxRustle, sfxBackpackOpen, sfxBackpackClose, sfxZip, sfxWear, sfxPunch, sfxTambourine, sfxPhone, sfxMeteor, sfxMeteorFly, sfxRain, sfxBell, sfxBounce, sfxDrink, sfxDrinkNoCap, sfxMiniReel, sfxClick, sfxBreak, sfxWin, sfxFail, sfxFailB, sfxDrown, sfxMeow, sfxHiss, sfxPurr, sfxWoof, sfxGrowl, sfxWhine, sfxKiss, sfxSwish, sfxTorch, sfxMenuUp, sfxBucket1, sfxBucket2, sfxBucket3, sfxBlip,
                  sfxLabelOpen, sfxLabelEnd, sfxBeepA, sfxBeepB, sfxScratch, sfxLottoWin, sfxJingleWin, sfxJingleLose, sfxRip,
-                 sfxBoxOpen, sfxBoxClose, sfxRequest, sfxCount };
+                 sfxBoxOpen, sfxBoxClose, sfxRequest, sfxNotify, sfxCount };
     struct View { Vec3 eye; float yaw = 0, pitch = 0; };
     float cast_reach_ = 0, thrown_ = 0;  // thrown_: how far this cast went out
     // player.gd _bobber_cast: 0.4 s, then 0.4 s for each unit of the throw

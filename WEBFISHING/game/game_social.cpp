@@ -71,6 +71,8 @@ void Game::net(const NetEvent& event) {
         correct(event.data);
     } else if (event.type == NetEvent::Bite) {
         if (Bite bite; unpack_bite(event.data, bite) && saves_.game().items.count(bite.fish.id)) hooked(bite);
+    } else if (event.type == NetEvent::Summon && event.data.type() == Variant::kVector3) {
+        spawn(SpotKind::TinyCloud, {event.data.x(), event.data.y(), event.data.z()}, 0);
     } else if (event.type == NetEvent::Rolled) {
         rolled(event.data);
     } else if (event.type == NetEvent::Reset) {

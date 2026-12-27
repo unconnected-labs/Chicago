@@ -865,7 +865,13 @@ void Session::from_client(std::uint64_t from, const std::string& type, const V& 
         SpotField field;
         field.unpack(spots_);
         if (referee_)
-            if (const auto answer = referee_->roll(from, message, field.spots)) send(from, *answer, true);
+            if (const auto answer = referee_->roll(from, message, field.spots)) {
+                // the cloud is for whoever owns the world, not the asker
+                if (const V* at = answer->find("a"); at && clipped(answer->find("k"), 8) == "cloud")
+                    out.push_back({NetEvent::Summon, from, {}, *at});
+                else
+                    send(from, *answer, true);
+            }
     } else if (type == "props") {
         if (const V* list = message.find("l"); referee_ && list && list->is_array()) referee_->props(from, *list);
     } else if (type == "state") {
@@ -1147,7 +1153,7 @@ std::vector<NetEvent> Session::update(float dt) {
             for (const NetPlayer& p : players_)
                 if (referee_->run(); const auto answer = referee_->ack(p.id)) send(p.id, *answer, false);
         }
-        if (referee_) {
+        if (referee_ && referee_->anyone_fishing()) {
             SpotField field;
             field.unpack(spots_);
             for (const auto& [to, bite] : referee_->fish(std::min(dt, 0.5f), field.spots)) send(to, bite, true);

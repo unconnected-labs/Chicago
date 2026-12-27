@@ -74,7 +74,10 @@ void Referee::update(float dt) {
         p.digs = std::min(p.digs + t / 2, 3.0f);
         p.tickets = std::min(p.tickets + t / 3, 3.0f);
         p.chests = std::min(p.chests + t / 2, 3.0f);
-        p.buddies = std::min(p.buddies + t / 5, 16.0f);
+        // buddy catches come from buckets you actualy put down
+        const float buckets = float(std::count_if(p.props.begin(), p.props.end(),
+                                                  [](const Prop& q) { return q.code.rfind("fish_trap", 0) == 0; }));
+        p.buddies = std::min(p.buddies + t * buckets / 20, buckets);
     }
 }
 
@@ -289,6 +292,10 @@ void Referee::line(std::uint64_t id, const Variant& message) {
         p.fishing = false;
         return;
     }
+    if (!p.fishing) {
+        if (!p.mover.body.on_floor || p.mover.diving) return;  // no casting mid air
+        p.stood = p.mover.body.position;
+    }
     if (!p.fishing) p.wait = 2 + std::uniform_real_distribution<float>(0, 1)(random_);
     p.fishing = true;
     p.bobber = bobber;
@@ -305,6 +312,7 @@ std::vector<std::pair<std::uint64_t, Variant>> Referee::fish(float dt, const std
     std::vector<std::pair<std::uint64_t, Variant>> out;
     static const std::vector<Spot> kNone;
     for (auto& [id, p] : players_) {
+        if (p.fishing && !near(p.mover.body.position, p.stood, 1.5f)) p.fishing = false;  // walked off
         if (!p.fishing || (p.wait -= dt) > 0) continue;
         p.wait = 2 + std::uniform_real_distribution<float>(0, 1)(random_);
         const Level* level = p.zone.empty() ? nullptr : level_for(p);
@@ -315,6 +323,7 @@ std::vector<std::pair<std::uint64_t, Variant>> Referee::fish(float dt, const std
                        p.failed, random_, bite))
             continue;
         p.fishing = false;  // hooked, they gotta cast again
+        p.cloud = bite.cloud;
         out.emplace_back(id, Variant::dictionary({{"type", "bite"}, {"d", pack_bite(bite)}}));
     }
     return out;
@@ -359,6 +368,11 @@ std::optional<Variant> Referee::roll(std::uint64_t id, const Variant& ask, const
     } else if (what == "chest") {
         if (!take(p.chests)) return std::nullopt;
         answer.set("n", Variant(std::int64_t(random_() & 0x7fffffff)));
+    } else if (what == "cloud") {
+        if (!p.cloud || p.zone != "main_zone") return std::nullopt;
+        p.cloud = false;
+        const Vec3 over = p.mover.body.position + Vec3{0, 4.5f, 0};
+        answer.set("a", Variant::vector3(over.x, over.y, over.z));
     } else if (what == "buddy") {
         const Variant *level = ask.find("l"), *ocean = ask.find("o"), *ref = ask.find("r");
         Catch fish;

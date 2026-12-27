@@ -37,7 +37,7 @@ Game::Game(Renderer& renderer, Audio& audio, const std::string& game_dir, const 
                                           "metal_detect_beep_slow", "metal_detect_beep_slowb", "scratching", "lotto_win",
                                           "jingle_win", "jingle_lose", "paper_rip",
                                           "tb_open", "tb_close",
-                                          "request_jingle"};
+                                          "request_jingle", "notification"};
     for (int i = 0; i < sfxCount; ++i)
         sounds_[i] = audio_.load(game_ + "Sounds/" + kFiles[i] + (i == sfxBounce || i == sfxRip ? ".wav" : ".ogg"), i == sfxScratch || i == sfxDiveScrape || i == sfxReelSlow || i == sfxReelFast || i == sfxRain || i == sfxMiniReel);
     for (int i = 0; i < 26; ++i)
@@ -227,6 +227,7 @@ void Game::notify(const std::string& s) {
     const bool bad = std::any_of(std::begin(kBad), std::end(kBad), [&](const char* k) { return s.find(k) != std::string::npos; });
     notes_.push_back({s, Hud::kNoteTime, bad});
     if (notes_.size() > 5) notes_.erase(notes_.begin());
+    audio_.play(sounds_[sfxNotify], -4, Audio::kSfx);  // every note dings, like the orignal
 }
 
 void Game::step() {
