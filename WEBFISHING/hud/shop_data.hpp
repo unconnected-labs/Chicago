@@ -1,5 +1,8 @@
 // the shops (HUD/Shop/ShopSetups/*.tscn), read from the decompiled scenes
 #pragma once
+#include <cmath>
+#include <string_view>
+#include <utility>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -11,6 +14,15 @@ namespace chicago {
 
 // what the next level of an upgrade costs, by the level youre on
 inline constexpr int kUpgradeCost[]{100, 350, 1000, 5000, 10000, 12500, 17500, 25000, 30000, 40000, 50000};
+
+// what filling a bait back up costs, by how empty it is (PlayerData.BAIT_DATA)
+inline int restock_cost(std::string_view bait, std::int64_t have, std::int64_t most) {
+    constexpr std::pair<std::string_view, int> kFull[]{{"cricket", 20},  {"leech", 50},     {"minnow", 100},
+                                                       {"squid", 200},   {"nautilus", 500}, {"gildedworm", 1200}};
+    for (const auto& [id, cost] : kFull)
+        if (id == bait) return int(std::ceil(float(cost) * (1 - float(have) / float(most))));
+    return 0;  // worms
+}
 
 struct ShopSetup {
     enum class Kind { Item, Cosmetic, Lure, License, Upgrade, BaitUp, Stamina };

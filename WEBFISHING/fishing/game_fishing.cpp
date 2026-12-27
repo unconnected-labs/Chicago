@@ -149,6 +149,7 @@ void Game::pop_star(float x, float y) {
     const Variant* money = player.find("money");
     player.set("money", Variant(std::int64_t((money ? money->as_int() : 0) + worth)));
     notify("Got $" + std::to_string(worth) + "!");
+    session_.send_star();  // ahead of the wallet, so the money adds up
 }
 
 // keeps the host up to date about our bobber

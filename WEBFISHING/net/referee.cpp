@@ -77,6 +77,7 @@ void Referee::update(float dt) {
         p.digs = std::min(p.digs + t / 2, 3.0f);
         p.tickets = std::min(p.tickets + t / 3, 3.0f);
         p.chests = std::min(p.chests + t / 2, 3.0f);
+        p.star_time += dt;
         for (float* left : {&p.speedy_left, &p.bouncy_left, &p.lucky_left}) *left = std::max(*left - dt, 0.0f);
         // buddy catches come from buckets you actualy put down
         const float buckets = float(std::count_if(p.props.begin(), p.props.end(),
@@ -252,9 +253,12 @@ Variant Referee::placed(std::uint64_t id) const {
 }
 
 void Referee::punch(std::uint64_t by, Vec3 from, float yaw, const std::string& zone, bool super) {
+    // the big gloves hit like it only if theyve got them
+    const Ledger* books = keeps_books() ? ledger(by) : nullptr;
+    const bool real = super && (!books || books->holds("boxing_glove_super"));
     run();
     for (auto& [id, p] : players_)
-        if (id != by && p.zone == zone && !p.spared) punch_mover(p.mover, from, yaw, super);
+        if (id != by && p.zone == zone && !p.spared) punch_mover(p.mover, from, yaw, real);
 }
 
 void Referee::spare(std::uint64_t id, bool spared) {
@@ -325,6 +329,16 @@ const GameData* Referee::data() {
     return data_ ? &*data_ : nullptr;
 }
 
+void Referee::star(std::uint64_t id) {
+    const auto found = players_.find(id);
+    if (found == players_.end()) return;
+    Player& p = found->second;
+    // they turn up a second apart at best, and no fight lasts 20 of them
+    if (p.star_worth <= 0 || p.stars >= 20 || float(p.stars) >= p.star_time) return;
+    ++p.stars;
+    p.ledger.grant_money(p.star_worth);
+}
+
 void Referee::line(std::uint64_t id, const Variant& message) {
     const auto found = players_.find(id);
     if (found == players_.end()) return;
@@ -385,10 +399,11 @@ std::vector<std::pair<std::uint64_t, Variant>> Referee::fish(float dt, const std
         p.fishing = false;  // hooked, they gotta cast again
         p.cloud = bite.cloud;
         for (int i = 0; i < (bite.twice ? 2 : 1); ++i)
-            p.ledger.grant_catch(*game, bite.fish.id, bite.fish.size, bite.fish.quality);
-        // a fight lasts under 20 s or so, thats 20 stars at the very most
-        if (p.rig.lure == "challenge")
-            p.ledger.grant_money(20 * std::int64_t(star_worth(*game, bite.fish.id, bite.fish.quality)));
+            p.ledger.grant_catch(*game, bite.fish.id, bite.fish.size, bite.fish.quality, bite.fish.xp);
+        for (int i = 0; i < bite.baits; ++i) p.ledger.use_bait(p.rig.bait);
+        // stars get payed for as they're popped (star())
+        p.star_worth = p.rig.lure == "challenge" ? star_worth(*game, bite.fish.id, bite.fish.quality) : 0;
+        p.stars = 0, p.star_time = 0;
         if (bite.bag > 0) p.ledger.grant_item("luck_moneybag", float(bite.bag), bite.bag_quality);
         out.emplace_back(id, Variant::dictionary({{"type", "bite"}, {"d", pack_bite(bite)}}));
     }
@@ -453,9 +468,9 @@ std::optional<Variant> Referee::roll(std::uint64_t id, const Variant& ask, const
         Catch fish;
         if (!level || !ocean || !ref || !take(p.buddies) ||
             !roll_buddy(*game, ocean->as_int() != 0 ? "ocean" : "lake",
-                        int(std::clamp<std::int64_t>(level->as_int(), 0, 5)), random_, fish))
+                        int(std::clamp<std::int64_t>(level->as_int(), 0, p.ledger.buddy_level())), random_, fish))
             return std::nullopt;
-        p.ledger.grant_catch(*game, fish.id, fish.size, fish.quality);
+        p.ledger.grant_catch(*game, fish.id, fish.size, fish.quality, fish.xp);
         answer.set("r", *ref);
         answer.set("f", pack_fish(fish));
     } else {

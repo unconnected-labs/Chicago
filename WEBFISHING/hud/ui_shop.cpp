@@ -8,12 +8,12 @@ namespace chicago {
 
 namespace {
 
-struct BaitInfo { const char *id, *name, *icon; int cost; };
+struct BaitInfo { const char *id, *name, *icon; };
 // PlayerData.BAIT_DATA
-constexpr BaitInfo kBaits[]{{"worms", "Worms", "2", 0},        {"cricket", "Crickets", "3", 20},
-                            {"leech", "Leeches", "4", 50},     {"minnow", "Minnows", "5", 100},
-                            {"squid", "Squid", "6", 200},      {"nautilus", "Nautiluses", "7", 500},
-                            {"gildedworm", "Gilded Worm", "25", 1200}};
+constexpr BaitInfo kBaits[]{{"worms", "Worms", "2"},       {"cricket", "Crickets", "3"},
+                            {"leech", "Leeches", "4"},      {"minnow", "Minnows", "5"},
+                            {"squid", "Squid", "6"},        {"nautilus", "Nautiluses", "7"},
+                            {"gildedworm", "Gilded Worm", "25"}};
 
 std::int64_t whole(const Variant* v, std::int64_t otherwise = 0) { return v ? v->as_int() : otherwise; }
 
@@ -91,7 +91,7 @@ std::vector<ShopScreen::Heading> ShopScreen::headings(const Variant& player, con
                 if (!unlocked || !unlocked->contains(bait.id)) continue;
                 const std::int64_t have = whole(stock ? stock->find(bait.id) : nullptr);
                 Button b{What::Bait, {}};
-                b.cost = int(std::ceil(float(bait.cost) * (1 - float(have) / float(most))));
+                b.cost = restock_cost(bait.id, have, most);
                 b.bait = bait.id;
                 b.icon = std::string("Assets/Textures/UI/bait_icons") + bait.icon + ".png";
                 b.name = std::string(bait.name) + " Bait Restock";

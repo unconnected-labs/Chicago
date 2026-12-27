@@ -5,6 +5,8 @@
 
 #include "fishing/fishing.hpp"
 #include "hud/shop_data.hpp"
+#include "save/daily_quests.hpp"
+#include "save/quest_ladder.hpp"
 #include "save/starting_save.hpp"
 
 namespace chicago {
@@ -35,7 +37,28 @@ bool free_cosmetic(const std::string& id) {
                                              "pattern_siamese", "pattern_wireframe"};
     for (const char* one : kStartingCosmetics)
         if (id == one) return true;
-    return kFree.count(id) > 0 || id.rfind("title_rank_", 0) == 0;
+    return kFree.count(id) > 0;
+}
+
+// what a quest pays is for us to know, not for them to say
+const QuestSpec* quest_spec(const std::string& title) {
+    static const std::map<std::string, const QuestSpec*> kAll = [] {
+        std::map<std::string, const QuestSpec*> out;
+        auto add = [&](const auto& list) {
+            for (const QuestSpec& q : list) out.emplace(q.title, &q);
+        };
+        add(kStartingQuests), add(kChicagoQuests), add(kDailyEasy), add(kDailyMedium), add(kDailyHard);
+        out.emplace(kVoidQuest.title, &kVoidQuest);
+        return out;
+    }();
+    const auto found = kAll.find(title);
+    return found == kAll.end() ? nullptr : found->second;
+}
+
+// "title_rank_25" -> 25, 0 if its not one
+int rank_of(const std::string& id) {
+    if (id.rfind("title_rank_", 0) != 0) return 0;
+    return std::atoi(id.c_str() + 11);
 }
 
 }  // namespace
@@ -53,14 +76,8 @@ Prices load_prices(const std::filesystem::path& game_dir) {
                 if (e.kind == ShopSetup::Kind::Cosmetic) cheapest(out.cosmetics, e.id, e.cost);
                 if (e.kind == ShopSetup::Kind::Lure) cheapest(out.lures, e.id, e.cost);
                 if (e.kind == ShopSetup::Kind::License) cheapest(out.baits, e.id, e.cost);
+                if (e.kind == ShopSetup::Kind::BaitUp) out.boxes.emplace(e.max_add, e.cost);
             }
-    for (const QuestSpec& q : kStartingQuests)
-        for (const char* reward : q.rewards) {
-            const std::string r = reward ? reward : "";
-            if (r.starts_with("$")) out.reward_items.insert(r.substr(1));
-            else if (r.starts_with("*")) out.reward_cosmetics.insert({r.substr(1), "s" + r.substr(1)});
-            else if (!r.empty()) out.reward_cosmetics.insert(r);
-        }
     return out;
 }
 
@@ -69,8 +86,32 @@ void Ledger::grant_item(const std::string& id, float size, int quality) {
     grants_.push_back({id, double(size), quality});
 }
 
-void Ledger::grant_catch(const GameData& game, const std::string& id, float size, int quality) {
+void Ledger::add_xp(std::int64_t amount) {
+    Variant rank = Variant::dictionary({{"level", level_}, {"xp", xp_}});
+    chicago::add_xp(rank, amount);
+    level_ = rank.find("level")->as_int(), xp_ = rank.find("xp")->as_int();
+}
+
+void Ledger::use_bait(const std::string& id) {
+    if (const auto found = stock_.find(id); found != stock_.end() && found->second.left > 0) --found->second.left;
+}
+
+bool Ledger::holds(const std::string& id) const {
+    return std::any_of(items_.begin(), items_.end(), [&](const auto& one) { return one.second.here && one.second.id == id; }) ||
+           std::any_of(grants_.begin(), grants_.end(), [&](const Item& g) { return g.id == id; });
+}
+
+bool Ledger::has_bait(const std::string& id) const {
+    if (id.empty()) return true;
+    if (id != "worms" && !baits_.count(id)) return false;
+    if (!heard_) return true;
+    const auto found = stock_.find(id);
+    return found != stock_.end() && found->second.left > 0;
+}
+
+void Ledger::grant_catch(const GameData& game, const std::string& id, float size, int quality, int xp) {
     grant_item(id, size, quality);
+    add_xp((std::int64_t(xp) * 5 + 3) / 4);  // a deluxe drink adds a quarter
     // lucky lure and catchers luck pay a bit on top, this is the most they can
     const std::int64_t value = worth(game, id, size, quality);
     budget_ += value / 10 + 1 + std::max<std::int64_t>(10, value * 3 / 10) + 2;
@@ -126,6 +167,7 @@ bool Ledger::holds_prop(const std::string& code, const GameData& game) const {
 }
 
 bool Ledger::shows(const std::string& id) const {
+    if (const int rank = rank_of(id); rank > 0) return rank <= level_;
     return id.empty() || cosmetics_.count(id) > 0 || free_cosmetic(id);
 }
 
@@ -191,18 +233,42 @@ int Ledger::apply(const Variant& message, const GameData& game, const Prices& pr
                 else found->second.here = false;
             }
 
-    bool claimed = false;
+    if (const Variant* rank = message.find("x"); trust && rank && rank->is_array() && rank->items().size() == 2) {
+        level_ = std::clamp<std::int64_t>(rank->items()[0].as_int(), 1, kMaxLevel);
+        xp_ = std::clamp<std::int64_t>(rank->items()[1].as_int(), 0, 1'000'000);
+    }
+
+    std::set<std::string> won_items, won_cosmetics;  // rewards of what got claimed just now
     std::int64_t pot = 0;  // spent in this report, to pay for what turned up
     if (const Variant* list = message.find("q"); list && list->is_array() && list->items().size() <= 256) {
         std::map<std::int64_t, Quest> now;
         for (const Variant& one : list->items()) {
             const auto& v = one.items();
-            if (v.size() == 3)
-                now[v[0].as_int()] = {v[1].as_int(), std::clamp<std::int64_t>(v[2].as_int(), 0, 20000)};
+            if (v.size() != 3) continue;
+            const std::int64_t id = v[0].as_int();
+            std::int64_t tier = std::clamp<std::int64_t>(v[1].as_int(), 0, 20);
+            // they go up one claim at a time, and new ones start at the bottom
+            if (!trust) {
+                const auto had = quests_.find(id);
+                tier = std::min(tier, had == quests_.end() ? 0 : had->second.tier + 1);
+            }
+            now[id] = {tier, v[2].as_string().substr(0, 96)};
         }
         for (const auto& [id, had] : quests_) {
             const auto found = now.find(id);
-            if (found == now.end() || found->second.tier > had.tier) budget_ += had.gold, claimed = true;
+            if (found != now.end() && found->second.tier <= had.tier) continue;
+            const QuestSpec* spec = quest_spec(had.title);
+            // each tier once, and only so many tiers in one visit
+            if (!spec || paid_times_[had.title] >= 5 || !paid_.insert({had.title, had.tier}).second) continue;
+            ++paid_times_[had.title];
+            budget_ += std::int64_t(spec->reward) << had.tier;
+            add_xp(std::int64_t(std::floor(spec->reward * 0.3 / 5 + 0.5) * 5) << had.tier);
+            for (const char* reward : spec->rewards) {
+                const std::string r = reward ? reward : "";
+                if (r.starts_with("$")) won_items.insert(r.substr(1));
+                else if (r.starts_with("*")) won_cosmetics.insert({r.substr(1), "s" + r.substr(1)});
+                else if (!r.empty()) won_cosmetics.insert(r);
+            }
         }
         quests_ = std::move(now);
     }
@@ -246,7 +312,7 @@ int Ledger::apply(const Variant& message, const GameData& game, const Prices& pr
             if (found == items_.end()) continue;
             const std::string& id = found->second.id;
             const auto price = prices.items.find(id);
-            bool fine = prices.empty() || (claimed && prices.reward_items.count(id));
+            bool fine = prices.empty() || won_items.count(id);
             // the camp loan hands you an island when the last bit is payed
             if (!fine && pot > 0 && id.rfind("prop_island_", 0) == 0) fine = true;
             if (!fine && price != prices.items.end() && pot >= price->second * owed.count)
@@ -272,11 +338,47 @@ int Ledger::apply(const Variant& message, const GameData& game, const Prices& pr
             else if (!id.empty() && id != "worms") ++refused;
         }
     };
+    // a bigger tacklebox
+    if (const Variant* box = message.find("k")) {
+        const std::int64_t wants = std::clamp<std::int64_t>(box->as_int(), 5, 50);
+        if (trust || prices.empty()) max_bait_ = wants;
+        while (max_bait_ < wants) {
+            const auto listed = prices.boxes.find(int(max_bait_ + 5));
+            const std::int64_t cost = listed != prices.boxes.end()
+                                          ? listed->second
+                                          : kUpgradeCost[std::clamp<std::int64_t>(max_bait_ / 5 - 1, 0, 10)];
+            if (pot < cost) break;
+            pot -= cost, max_bait_ += 5;
+        }
+        if (max_bait_ < wants) ++refused;
+    }
+    const std::set<std::string> had_baits = baits_;
     unlock("B", baits_, prices.baits);
     unlock("L", lures_, prices.lures);
-    if (const Variant* rod = message.find("u"); rod && rod->is_array() && rod->items().size() == 2) {
-        int* levels[]{&rod_chance_, &rod_luck_};
-        for (std::size_t i = 0; i < 2; ++i) {
+    // how much of each bait is left, going up means they payed for a refill
+    if (const Variant* list = message.find("s"); list && list->is_array())
+        for (const Variant& one : list->items()) {
+            const auto& v = one.items();
+            if (v.size() != 2) continue;
+            const std::string id = v[0].as_string().substr(0, 48);
+            if (!stock_.count(id) && stock_.size() >= 32) continue;
+            const std::int64_t count = std::clamp<std::int64_t>(v[1].as_int(), 0, max_bait_);
+            Stock& s = stock_[id];
+            const bool fresh = baits_.count(id) && !had_baits.count(id);  // comes full
+            if (trust || prices.empty() || fresh) {
+                s.left = count;
+            } else if (count > s.said) {
+                const int cost = restock_cost(id, s.said, max_bait_);
+                if (pot >= cost) pot -= cost, s.left = count;
+                else ++refused;
+            } else {
+                s.left = std::min(s.left, count);
+            }
+            s.said = count;
+        }
+    if (const Variant* rod = message.find("u"); rod && rod->is_array() && rod->items().size() == 3) {
+        int* levels[]{&rod_chance_, &rod_luck_, &buddy_level_};
+        for (std::size_t i = 0; i < 3; ++i) {
             const int wants = int(std::clamp<std::int64_t>(rod->items()[i].as_int(), 0, 5));
             if (trust || prices.empty()) *levels[i] = wants;
             while (*levels[i] < wants && pot >= kUpgradeCost[*levels[i]]) pot -= kUpgradeCost[(*levels[i])++];
@@ -288,7 +390,7 @@ int Ledger::apply(const Variant& message, const GameData& game, const Prices& pr
         for (const Variant& one : list->items()) {
             const std::string id = one.as_string().substr(0, 64);
             if (cosmetics_.count(id) || cosmetics_.size() >= 4096) continue;
-            bool fine = trust || free_cosmetic(id) || (claimed && prices.reward_cosmetics.count(id));
+            bool fine = trust || free_cosmetic(id) || won_cosmetics.count(id) || rank_of(id) > 0;  // ranks: see shows()
             const auto price = prices.cosmetics.find(id);
             if (!fine && price != prices.cosmetics.end() && pot >= price->second) pot -= price->second, fine = true;
             const auto made = game.cosmetics.find(id);
@@ -332,9 +434,9 @@ std::vector<Variant> wallet_changes(const Variant& player, WalletSent& sent) {
     std::string said;
     if (const Variant* list = player.find("quests"); list && list->is_dictionary())
         for (const auto& [id, q] : list->pairs()) {
-            const Variant *tier = q.find("tier"), *gold = q.find("gold_reward");
+            const Variant *tier = q.find("tier"), *title = q.find("title");
             Variant one = Variant::array();
-            one.items() = {Variant(id.as_int()), Variant(tier ? tier->as_int() : 0), Variant(gold ? gold->as_int() : 0)};
+            one.items() = {Variant(id.as_int()), Variant(tier ? tier->as_int() : 0), Variant(title ? title->as_string() : "")};
             if (quests.items().size() < 256) quests.items().push_back(std::move(one));
             said += std::to_string(id.as_int()) + ':' + std::to_string(tier ? tier->as_int() : 0) + ' ';
         }
@@ -347,11 +449,28 @@ std::vector<Variant> wallet_changes(const Variant& player, WalletSent& sent) {
         if (const Variant* list = player.find(key); list && list->is_array())
             for (const Variant& id : list->items())
                 if (into->items().size() < 64) into->items().emplace_back(id.as_string()), gear += id.as_string() + ' ';
-    for (const char* key : {"rod_chance", "rod_luck"}) {
+    for (const char* key : {"rod_chance", "rod_luck", "buddy_level"}) {
         const Variant* level = player.find(key);
         rod.items().emplace_back(level ? level->as_int() : 0);
         gear += std::to_string(rod.items().back().as_int()) + ' ';
     }
+
+    const Variant* box = player.find("max_bait");
+    const std::int64_t most = box ? box->as_int() : 5;
+    gear += std::to_string(most) + ' ';
+    Variant stock = Variant::array();
+    if (const Variant* list = player.find("bait_inv"); list && list->is_dictionary())
+        for (const auto& [id, count] : list->pairs()) {
+            if (stock.items().size() >= 32) break;
+            Variant one = Variant::array();
+            one.items() = {Variant(id.as_string()), Variant(count.as_int())};
+            stock.items().push_back(std::move(one));
+            gear += id.as_string() + ' ' + std::to_string(count.as_int()) + ' ';
+        }
+    // only counts when they join, after that the server keeps its own
+    const Variant *level = player.find("level"), *xp = player.find("xp");
+    Variant rank = Variant::array();
+    rank.items() = {Variant(level ? level->as_int(1) : 1), Variant(xp ? xp->as_int() : 0)};
 
     // gifts still sitting unopened in the mailbox, so accepting them later counts
     Variant gifts = Variant::array();
@@ -399,6 +518,9 @@ std::vector<Variant> wallet_changes(const Variant& player, WalletSent& sent) {
     last.set("B", std::move(baits));
     last.set("L", std::move(lures));
     last.set("u", std::move(rod));
+    last.set("k", Variant(most));
+    last.set("s", std::move(stock));
+    if (!sent.any) last.set("x", std::move(rank));
     out.push_back(std::move(last));
     sent.items = std::move(now);
     sent.money = cash;

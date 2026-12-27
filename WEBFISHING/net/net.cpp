@@ -519,6 +519,10 @@ void Session::send_drink(std::int64_t ref) {
     if (mode_ == Mode::Joined) send(host_id_, V::dictionary({{"type", "drink"}, {"r", ref}}), true);
 }
 
+void Session::send_star() {
+    if (mode_ == Mode::Joined) send(host_id_, V::dictionary({{"type", "star"}}), true);
+}
+
 void Session::send_line(const Variant& line) {
     if (mode_ != Mode::Joined) return;
     V message = line;
@@ -905,6 +909,8 @@ void Session::from_client(std::uint64_t from, const std::string& type, const V& 
         if (referee_) referee_->respawn(from);
     } else if (type == "drink") {
         if (referee_) referee_->drink(from, message.find("r") ? message.find("r")->as_int() : 0);
+    } else if (type == "star") {
+        if (referee_) referee_->star(from);
     } else if (type == "line") {
         if (referee_) referee_->line(from, message);
     } else if (type == "roll") {
@@ -950,6 +956,13 @@ void Session::from_client(std::uint64_t from, const std::string& type, const V& 
                                             safe.pairs().end());
                 }
         }
+        // nothing in hand that isnt theirs
+        if (const Ledger* books = referee_ && referee_->keeps_books() ? referee_->ledger(from) : nullptr; books && books->heard())
+            if (const V* held = safe.find("h")) {
+                std::string id = clipped(held, 48);
+                if (id == "lantern_out") id = "lantern";
+                if (!id.empty() && !books->holds(id)) safe.set("h", V(std::string()));
+            }
         send_all(V::dictionary({{"type", "state"}, {"id", std::int64_t(from)}, {"data", safe}}), false, from);
         out.push_back({NetEvent::State, from, {}, std::move(safe)});
     } else if (type == "chat") {

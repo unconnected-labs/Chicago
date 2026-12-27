@@ -290,17 +290,14 @@ void Saves::log_missing_creatures(V& journal) const {
 
 // _missing_quest_check
 void Saves::add_missing_quests(V& quests, const V& completed) {
-    static constexpr QuestSpec kVoid{"Catch CREATURE", "catch", "fish_void_voidfish", 0, 25,
-                                     {"title_freaky", "eye_wobble"},
-                                     "res://Assets/Textures/Creatures/VoidFish/void_fish_animated.tres", 2, true};
     auto title = [](const V& q) {
         const V* t = q.find("title");
         return t ? t->as_string() : std::string();
     };
     const bool present = std::any_of(quests.pairs().begin(), quests.pairs().end(),
-                                     [&](const auto& p) { return title(p.second) == kVoid.title; });
-    if (!present && !completed.contains(kVoid.title))
-        quests.pairs().emplace_back(V(std::int64_t(random_())), quest(kVoid));
+                                     [&](const auto& p) { return title(p.second) == kVoidQuest.title; });
+    if (!present && !completed.contains(kVoidQuest.title))
+        quests.pairs().emplace_back(V(std::int64_t(random_())), quest(kVoidQuest));
     std::erase_if(quests.pairs(), [&](const auto& p) {
         const std::string name = title(p.second);
         return name.starts_with("Fill all Journal Entries in ") && name.ends_with(" Quality");

@@ -44,6 +44,8 @@ public:
 
     // drinking smth they have, the boost runs out on the servers clock too
     void drink(std::uint64_t id, std::int64_t ref);
+    // they popped a challenge lure star
+    void star(std::uint64_t id);
     // a line in the water, or pulled out of it
     void line(std::uint64_t id, const Variant& message);
     bool anyone_fishing() const {
@@ -96,6 +98,9 @@ private:
         // how many more of each roll they can have right now
         float digs = 3, tickets = 3, chests = 3, buddies = 0;
         std::vector<Vec3> dug;
+        // challenge lure: what a star of this catch pays, how many popped, seconds since the bite
+        int star_worth = 0, stars = 0;
+        float star_time = 0;
         Ledger ledger;
     };
     const GameData* data();

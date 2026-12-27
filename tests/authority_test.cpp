@@ -8,6 +8,7 @@
 #include <thread>
 
 #include "fishing/fishing.hpp"
+#include "hud/shop_data.hpp"
 #include "net/ledger.hpp"
 #include "net/net.hpp"
 #include "net/referee.hpp"
@@ -147,6 +148,54 @@ int main() {
         CHECK(!books.send(item(1, "fish_lake_salmon", 40), game));
         CHECK(!books.send(item(2, "fish_lake_salmon", 400), game));
     }
+    // quests pay what we say, ranks are earned, bait runs out
+    {
+        const GameData game = load_game_data(zones.parent_path().parent_path());
+        const Prices prices = load_prices(zones.parent_path().parent_path());
+        auto quest = [](const char* title, std::int64_t tier) {
+            return Variant::dictionary({{"title", title}, {"tier", tier}, {"gold_reward", std::int64_t(20000)}});
+        };
+        Variant quests = Variant::dictionary();
+        quests.pairs().emplace_back(Variant(std::int64_t(1)), quest("Catch Lake Fish", 0));
+        quests.pairs().emplace_back(Variant(std::int64_t(2)), quest("made up", 0));
+        Variant save = Variant::dictionary({{"money", std::int64_t(0)}, {"level", std::int64_t(10)}, {"quests", quests},
+                                            {"max_bait", std::int64_t(5)},
+                                            {"bait_inv", Variant::dictionary({{"cricket", std::int64_t(1)}})},
+                                            {"bait_unlocked", Variant::array({"cricket"})}});
+        Ledger books;
+        WalletSent sent;
+        auto tell = [&] {
+            int refused = 0;
+            for (const Variant& m : wallet_changes(save, sent)) refused += books.apply(m, game, prices);
+            return refused;
+        };
+        CHECK(tell() == 0);
+        CHECK(books.shows("title_rank_10") && !books.shows("title_rank_15"));
+        save.set("level", std::int64_t(50));  // saying so later does nothing
+        save.set("money", std::int64_t(20000));
+        save.find("quests")->pairs().pop_back();  // the made up one pays nothing
+        CHECK(tell() == 1 && books.money() == 0 && !books.shows("title_rank_50"));
+        // the real one pays 25, however much they say it does
+        save.find("quests")->pairs()[0].second = quest("Catch Lake Fish", 1);
+        save.set("money", std::int64_t(20000 + 25));
+        CHECK(tell() == 0 && books.money() == 25);
+        // out of bait, then a refill has to be payed for
+        CHECK(books.has_bait("cricket"));
+        books.use_bait("cricket");
+        CHECK(!books.has_bait("cricket"));
+        save.find("bait_inv")->set("cricket", Variant(std::int64_t(0)));
+        CHECK(tell() == 0);
+        save.find("bait_inv")->set("cricket", Variant(std::int64_t(5)));
+        CHECK(tell() == 1 && !books.has_bait("cricket"));
+        save.find("bait_inv")->set("cricket", Variant(std::int64_t(0)));
+        CHECK(tell() == 0);
+        save.find("bait_inv")->set("cricket", Variant(std::int64_t(5)));
+        save.set("money", std::int64_t(20025 - restock_cost("cricket", 0, 5)));
+        CHECK(tell() == 0 && books.has_bait("cricket") && books.money() == 25 - restock_cost("cricket", 0, 5));
+        // buddy upgrades and gloves arent just claimed
+        save.set("buddy_level", std::int64_t(5));
+        CHECK(tell() == 1 && books.buddy_level() == 0 && !books.holds("boxing_glove_super"));
+    }
     // the host rolls the dice, and says no to silly asks
     {
         Referee referee(zones);
@@ -177,6 +226,7 @@ int main() {
         Variant own = Variant::dictionary({{"id", "fish_trap"}, {"ref", std::int64_t(5)}, {"size", 1.0}, {"quality", std::int64_t(0)}});
         Variant have = Variant::dictionary({{"money", std::int64_t(0)}, {"inventory", Variant::array()}});
         have.find("inventory")->items().push_back(own);
+        have.set("bait_inv", Variant::dictionary({{"worms", std::int64_t(5)}}));
         WalletSent sent;
         for (const Variant& m : wallet_changes(have, sent)) referee.wallet(1, m);
         referee.props(1, props);

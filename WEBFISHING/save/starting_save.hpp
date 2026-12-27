@@ -59,6 +59,11 @@ inline constexpr std::array<QuestSpec, 40> kStartingQuests{{
     {"Catch Leedsichthys", "catch", "fish_rain_leedsichthys", 0, 25, {"undershirt_graphic_tshirt_soup", "title_problematic"}, "res://Assets/Textures/Creatures/creature_bigfish.png", 2, true},
 }};
 
+// _missing_quest_check adds this one
+inline constexpr QuestSpec kVoidQuest{"Catch CREATURE", "catch", "fish_void_voidfish", 0, 25,
+                                      {"title_freaky", "eye_wobble"},
+                                      "res://Assets/Textures/Creatures/VoidFish/void_fish_animated.tres", 2, true};
+
 inline constexpr std::array<const char*, 77> kStartingCosmetics{
     "eye_halfclosed", "eye_spiral", "eye_closed", "eye_dot", "eye_sideeye",
     "eye_tired", "eye_x", "eye_drained", "eye_focused", "eye_glance",

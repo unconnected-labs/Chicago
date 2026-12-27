@@ -16,8 +16,8 @@ namespace chicago {
 // what things cost and what can be had for free, from the shops and our quests
 struct Prices {
     std::map<std::string, int> items, cosmetics;  // the cheapest anywhere
-    std::set<std::string> reward_items, reward_cosmetics;  // quests can give these
     std::map<std::string, int> lures, baits;  // unlocking them
+    std::map<int, int> boxes;  // tacklebox: max bait it gets you, cost
     bool empty() const { return items.empty(); }  // no shop files: dont refuse on price
 };
 Prices load_prices(const std::filesystem::path& game_dir);
@@ -32,7 +32,7 @@ public:
     void grant_money(std::int64_t amount) { budget_ += amount; }
     void grant_chest(const std::string& id);  // a chest they actualy have
     void grant_ticket(const std::string& id, std::int64_t most);
-    void grant_catch(const GameData& game, const std::string& id, float size, int quality);
+    void grant_catch(const GameData& game, const std::string& id, float size, int quality, int xp = 0);
 
     // a gift leaving in a letter. false if its not theirs to give
     bool send(const Variant& entry, const GameData& game);
@@ -43,10 +43,15 @@ public:
     bool heard() const { return heard_; }  // theyve sent a wallet at all
     std::int64_t money() const { return money_; }
     // fishing gear: unlocked bait, a lure that does that, rod upgrade levels
-    bool has_bait(const std::string& id) const { return id.empty() || id == "worms" || baits_.count(id) > 0; }
+    bool has_bait(const std::string& id) const;  // unlocked, and some left
     bool has_lure_effect(const std::string& effect) const;
     int rod_chance() const { return rod_chance_; }
     int rod_luck() const { return rod_luck_; }
+    int buddy_level() const { return buddy_level_; }
+    // one off the hook. nothing left, nothing bites
+    void use_bait(const std::string& id);
+    bool holds(const std::string& id) const;
+    int level() const { return int(level_); }
     // one gets drunk, gives back what kind. "" if they havent got it
     std::string drink(std::int64_t ref);
     bool has(std::int64_t ref) const { return items_.count(ref) > 0; }
@@ -57,7 +62,9 @@ private:
     struct Item { std::string id; double size = 1; std::int64_t quality = 0, count = 1; bool here = true, used = false; std::int64_t swigs = 0; };  // swigs: drunk, not gone yet
     // turned up with no explanation yet, to be payed for by the money in the same report
     struct Owed { std::int64_t ref, count; };
-    struct Quest { std::int64_t tier = 0, gold = 0; };
+    struct Quest { std::int64_t tier = 0; std::string title; };
+    struct Stock { std::int64_t left = 0, said = 0; };  // said: what their save had last
+    void add_xp(std::int64_t amount);
     bool take_grant(const Item& item);
     bool use(const std::string& id);
 
@@ -66,7 +73,11 @@ private:
     std::vector<Owed> owed_;
     std::set<std::string> cosmetics_, bad_cosmetics_;
     std::set<std::string> baits_, lures_;
-    int rod_chance_ = 0, rod_luck_ = 0;
+    int rod_chance_ = 0, rod_luck_ = 0, buddy_level_ = 0;
+    std::map<std::string, Stock> stock_;
+    std::int64_t max_bait_ = 5, level_ = 1, xp_ = 0;
+    std::set<std::pair<std::string, std::int64_t>> paid_;  // quest title and tier, payed once
+    std::map<std::string, int> paid_times_;
     std::map<std::int64_t, Quest> quests_;
     std::int64_t money_ = 0, reported_ = 0, budget_ = 0;
     int passes_ = 0;  // cosmetics a chest or ring box may give
@@ -79,7 +90,7 @@ struct WalletSent {
     std::map<std::int64_t, std::string> items;  // ref, what it looked like
     std::set<std::string> cosmetics;
     std::int64_t money = 0;
-    std::string quests, gear;
+    std::string quests, gear, rank;
     bool any = false;
 };
 std::vector<Variant> wallet_changes(const Variant& player, WalletSent& sent);
