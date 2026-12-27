@@ -18,7 +18,7 @@ constexpr Color kQualityShade[]{{0.353f, 0.459f, 0.353f, 1}, {0.835f, 0.667f, 0.
                                 {0, 0.522f, 0.514f, 1},      {0.902f, 0.616f, 0, 1},       {0.804f, 0.016f, 0.384f, 1}};
 struct Tip { const char *act, *head, *body; };
 constexpr Tip kPlayerTips[]{
-    {"mute", "Mute Player", "Prevent seeing messages from this player."},
+    {"mute", "Mute Player", "Prevent seeing messages and hearing this player."},
     {"block", "Block Player", "Fully block all communications with this player, and hide their avatar. "},
     {"steam", "Steam Account", "Visit this player's steam account."},
     {"kick", "Kick Player", "Kicks the player from the current lobby. They can attempt to join again afterwards."},

@@ -289,7 +289,8 @@ Backpack::Roster Game::roster() const {
 void Game::manage(const std::string& act, std::uint64_t who) {
     const auto other = others_.find(who);
     if (act == "mute" && other != others_.end()) {
-        if (!muted_.erase(who)) muted_.insert(who);
+        // and whatever of thiers was still waiting to play
+        if (!muted_.erase(who)) muted_.insert(who), audio_.speaker_drop(who);
     } else if (act == "block" && other != others_.end()) {
         if (blocked_ids_.erase(who)) {
             blocked_names_.erase(other->second.name);
