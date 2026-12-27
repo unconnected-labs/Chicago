@@ -84,6 +84,7 @@ struct NetEvent {
     NetPlayer player;
     Variant data;
     std::string text;
+    bool already = false;  // PlayerJoined: they were here before us
 };
 
 class Session {

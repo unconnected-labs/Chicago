@@ -60,6 +60,8 @@ int main() {
     CHECK(ann.find(NetEvent::Joined) && ann.session.code() == host.session.code());
     CHECK(ann.session.config().cap == 2);  // the host's limit, not the default
     CHECK(ann.find(NetEvent::PlayerJoined)->player.name == "Host");
+    CHECK(ann.find(NetEvent::PlayerJoined)->already);  // no notice for who was there
+    CHECK(!host.find(NetEvent::PlayerJoined)->already);
     CHECK(host.find(NetEvent::PlayerJoined)->player.cosmetics == cosmetics);
 
     const V pose = V::dictionary({{"p", V::vector3(1, 2, 3)}, {"z", "main_zone"}, {"junk", "left out"}});

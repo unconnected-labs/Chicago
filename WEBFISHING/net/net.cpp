@@ -1036,6 +1036,7 @@ void Session::client_message(const V& message, std::vector<NetEvent>& out) {
                 if (players_.size() >= 32) break;
                 players_.push_back(player_from(d, std::uint64_t(number(d, "id"))));
                 out.push_back({NetEvent::PlayerJoined, players_.back().id, players_.back()});
+                out.back().already = true;
             }
         return;
     }

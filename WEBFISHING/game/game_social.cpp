@@ -33,7 +33,7 @@ void Game::net(const NetEvent& event) {
                 for (const auto& [cell, color] : doodle) cells.insert(cells.end(), {cell.first, cell.second, color});
                 send_doodle(key, cells);
             }
-        notify(event.player.name + " joined the game.");
+        if (!event.already) notify(event.player.name + " joined the game.");
         if (mods_) mods_->join(event.player.name);
     } else if (event.type == NetEvent::PlayerLeft) {
         if (const auto it = others_.find(event.id); it != others_.end()) {
