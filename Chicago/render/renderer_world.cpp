@@ -265,6 +265,11 @@ void Renderer::update_projection() {
     multiply(w.frame.view_proj, proj, w.frame.view);
 }
 
+float Renderer::sight() const {
+    // fogged over is the skys own colour. not on a scary night: lamps show through and the grain is only on things
+    return !world_ || world_->frame.options[1] > 0 ? 1e9f : world_->frame.light_dir[3];
+}
+
 void Renderer::set_world_fog(float begin, float end) {
     if (!world_) return;
     world_->frame.fog[3] = begin;
@@ -336,7 +341,7 @@ void Renderer::draw(Color clear, std::span<const Quad> quads, const char* captur
                 return p[0] * s.x + p[1] * s.y + p[2] * s.z + p[3] < -s.radius;
             }))
             continue;
-        if (std::hypot(s.x - w.frame.camera[0], s.y - w.frame.camera[1], s.z - w.frame.camera[2]) - s.radius > s.far)
+        if (std::hypot(s.x - w.frame.camera[0], s.y - w.frame.camera[1], s.z - w.frame.camera[2]) - s.radius > std::min(s.far, sight()))
             continue;
         const bool plain = b.pass == Pass::Water && w.frame.options[0] > 0;
         refracts = refracts || (b.pass == Pass::Water && !plain);

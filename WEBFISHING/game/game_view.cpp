@@ -201,7 +201,7 @@ void Game::place_camera() {
 bool Game::seen(Vec3 at, float radius) const {
     const Vec3 to = at - eye_;
     const float depth = -dot(to, back_);
-    if (depth < -radius) return false;
+    if (depth < -radius || length(to) - radius > renderer_.sight()) return false;
     const float tall = std::tan(fov_ * 3.14159265f / 360), wide = tall * width_ / std::max(height_, 1.0f);
     return std::abs(dot(to, right_)) <= depth * wide + radius * std::sqrt(1 + wide * wide) &&
            std::abs(dot(to, up_)) <= depth * tall + radius * std::sqrt(1 + tall * tall);

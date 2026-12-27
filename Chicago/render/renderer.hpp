@@ -85,6 +85,8 @@ public:
     void set_world_time(float seconds) { world_time_ = seconds; }
     void resize_world(VkExtent2D size);  // the pixelised resolution
     void set_world_fog(float begin, float end);
+    // how far off anything can still be told from the sky. past it nothing need be drawn
+    float sight() const;
     // the sky, fog and light between the clear day (0) and the rain (1)
     struct Hour { float sky[3]{1, 1, 1}, ambient[3]{1, 1, 1}, sun = 1, night[3]{1, 1, 1}, scary = 0; };
     // a lamp after dark, cos_outer below -0.99: it shines every way
