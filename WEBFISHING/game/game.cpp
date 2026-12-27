@@ -508,7 +508,11 @@ void Game::update(float dt, float mouse_x, float mouse_y, bool blocked) {
         top_up_quests(saves_.player());  // a new day brings new dailies
         saves_.quick_save();
     }
-    renderer_.set_weather(rain_mix_, hour(), options_.fog_begin(), options_.fog_end());
+    // these sit inside a big near black ball (MeshInstance7), a short view distance must not fog it
+    const bool walled = zone_ == "hub_building_zone" || zone_ == "aquarium_zone" || zone_ == "void_zone" ||
+                        zone_ == "tent_zone";
+    if (walled && !in_rain()) rain_mix_ = 0;  // nor the rain they just came in from
+    renderer_.set_weather(rain_mix_, hour(), walled ? 125.0f : options_.fog_begin(), walled ? 500.0f : options_.fog_end());
     renderer_.set_lights(lamps());
     place_camera();
     build_actors();
