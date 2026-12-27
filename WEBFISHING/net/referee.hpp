@@ -97,6 +97,7 @@ private:
         bool cloud = false;  // their rain lure rolled a cloud thats not out yet
         Rig rig;
         float failed = 0, wait = 0;
+        std::string dry;  // bait they cast with that we count none of, to tell them
         // what theyve drunk and the seconds it has left
         Brewed speedy, bouncy, lucky;
         float speedy_left = 0, bouncy_left = 0, lucky_left = 0;

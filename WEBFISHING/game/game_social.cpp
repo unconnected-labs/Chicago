@@ -71,6 +71,13 @@ void Game::net(const NetEvent& event) {
         correct(event.data);
     } else if (event.type == NetEvent::Bite) {
         if (Bite bite; unpack_bite(event.data, bite) && saves_.game().items.count(bite.fish.id)) hooked(bite);
+    } else if (event.type == NetEvent::Bait) {
+        // only ever down: a bite we reeled in too soon for still used one on the hosts side
+        const Variant *bait = event.data.find("b"), *left = event.data.find("n");
+        Variant* stock = saves_.player().find("bait_inv");
+        if (bait && left && stock)
+            if (const Variant* have = stock->find(bait->as_string()); have && left->as_int() >= 0 && left->as_int() < have->as_int())
+                stock->set(bait->as_string(), Variant(left->as_int()));
     } else if (event.type == NetEvent::Props) {
         heard_props(event.id, event.data);
     } else if (event.type == NetEvent::Refused) {

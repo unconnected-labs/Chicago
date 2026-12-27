@@ -54,6 +54,7 @@ public:
     int buddy_level() const { return buddy_level_; }
     // one off the hook. nothing left, nothing bites
     void use_bait(const std::string& id);
+    std::int64_t bait_left(const std::string& id) const;  // as counted here, -1: not counting yet
     bool holds(const std::string& id) const;
     int level() const { return int(level_); }
     // one gets drunk, gives back what kind. "" if they havent got it

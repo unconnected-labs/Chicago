@@ -119,6 +119,12 @@ void Ledger::use_bait(const std::string& id) {
     if (const auto found = stock_.find(id); found != stock_.end() && found->second.left > 0) --found->second.left;
 }
 
+std::int64_t Ledger::bait_left(const std::string& id) const {
+    if (!heard_) return -1;
+    const auto found = stock_.find(id);
+    return found != stock_.end() && has_bait(id) ? found->second.left : 0;
+}
+
 bool Ledger::holds(const std::string& id) const {
     return std::any_of(items_.begin(), items_.end(), [&](const auto& one) { return one.second.here && one.second.id == id; }) ||
            std::any_of(grants_.begin(), grants_.end(), [&](const Item& g) { return g.id == id; });

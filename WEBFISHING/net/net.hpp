@@ -73,6 +73,7 @@ struct NetEvent {
         Admin,        // client: a dedicated server's word on whether we run it
         Voice,        // `id`, `text`: a voice packet
         Bite,         // client: `data` is what the host rolled on your line
+        Bait,         // client: `data` has how much of a bait the host counts you as having
         Rolled,       // client: `data` answers a roll you asked for
         Summon,       // host: a rain lure made a cloud at `data`
         Refused,      // client: the server didnt count something of yours

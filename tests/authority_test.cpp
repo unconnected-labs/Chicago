@@ -345,6 +345,7 @@ int main() {
         // out in the water smth bites sooner or later
         const Level island(zones / "main_zone" / "zone.txt");
         bool cast = false, bit = false;
+        Variant thrown;
         std::uint32_t seq = 0;
         // walk off each way untill there is water in casting reach
         for (int way = 0; way < 8 && !cast; ++way) {
@@ -364,15 +365,28 @@ int main() {
                     for (float z = -9; z <= 9 && !cast; z += 3) {
                         float surface = 0;
                         if (!island.casts_into(at.x + x, at.z + z, at.y + 10, surface)) continue;
-                        referee.line(1, Variant::dictionary({{"a", Variant::vector3(at.x + x, surface, at.z + z)},
-                                                             {"b", "worms"}, {"l", ""}}));
+                        thrown = Variant::dictionary(
+                            {{"a", Variant::vector3(at.x + x, surface, at.z + z)}, {"b", "worms"}, {"l", ""}});
+                        referee.line(1, thrown);
                         cast = true;
                     }
             }
         }
         CHECK(cast);
-        for (int i = 0; i < 2000 && !bit; ++i) bit = !referee.fish(3, {}).empty();
-        CHECK(bit);
+        // and they are told whats left of the bait, down to none
+        std::int64_t left = -1;
+        int bites = 0;
+        for (int i = 0; i < 4000 && left != 0; ++i) {
+            referee.line(1, thrown);
+            for (const auto& [to, message] : referee.fish(3, {})) {
+                if (message.find("type")->as_string() == "bite") ++bites;
+                else left = message.find("n")->as_int();
+            }
+        }
+        CHECK(bites > 0 && left == 0);
+        referee.line(1, thrown);
+        const auto dry = referee.fish(3, {});
+        CHECK(dry.size() == 1 && dry[0].second.find("n")->as_int() == 0);
     }
 
     Session server, client;

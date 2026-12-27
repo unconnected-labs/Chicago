@@ -1051,6 +1051,8 @@ void Session::client_message(const V& message, std::vector<NetEvent>& out) {
         out.push_back({NetEvent::Correction, host_id_, {}, message});
     } else if (type == "reset") {
         out.push_back({NetEvent::Reset, host_id_});
+    } else if (type == "bait") {
+        out.push_back({NetEvent::Bait, host_id_, {}, message});
     } else if (type == "bite") {
         if (const V* d = message.find("d")) out.push_back({NetEvent::Bite, host_id_, {}, *d});
     } else if (type == "placed") {

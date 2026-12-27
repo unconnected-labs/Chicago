@@ -380,7 +380,7 @@ void Referee::line(std::uint64_t id, const Variant& message) {
     p.rig.rod_luck = lucky ? int(std::clamp<std::int64_t>(lucky->as_int(), 0, 5)) : 0;
     // only the gear on their record counts
     if (data()) {
-        if (!p.ledger.has_bait(p.rig.bait)) p.rig.bait.clear();
+        if (!p.ledger.has_bait(p.rig.bait)) p.dry = p.rig.bait, p.rig.bait.clear();
         if (!p.ledger.has_lure_effect(p.rig.lure)) p.rig.lure.clear();
         p.rig.rod_chance = std::min(p.rig.rod_chance, p.ledger.rod_chance());
         p.rig.rod_luck = std::min(p.rig.rod_luck, p.ledger.rod_luck());
@@ -393,7 +393,13 @@ void Referee::line(std::uint64_t id, const Variant& message) {
 
 std::vector<std::pair<std::uint64_t, Variant>> Referee::fish(float dt, const std::vector<Spot>& spots) {
     std::vector<std::pair<std::uint64_t, Variant>> out;
+    // their count has to follow ours, or ours runs out and theirs still shows some
+    const auto tell_bait = [&](std::uint64_t id, const Player& p, const std::string& bait) {
+        if (const std::int64_t left = p.ledger.bait_left(bait); !bait.empty() && left >= 0)
+            out.emplace_back(id, Variant::dictionary({{"type", "bait"}, {"b", bait}, {"n", left}}));
+    };
     for (auto& [id, p] : players_) {
+        if (!p.dry.empty()) tell_bait(id, p, p.dry), p.dry.clear();
         // walked or got launched way off. only sideways, bouncing is fine
         if (p.fishing && std::hypot(p.mover.body.position.x - p.bobber.x, p.mover.body.position.z - p.bobber.z) > 14)
             p.fishing = false;
@@ -420,6 +426,7 @@ std::vector<std::pair<std::uint64_t, Variant>> Referee::fish(float dt, const std
         bite.stars = p.star_seed = std::uint32_t(random_());
         if (bite.bag > 0) p.ledger.grant_item("luck_moneybag", float(bite.bag), bite.bag_quality);
         out.emplace_back(id, Variant::dictionary({{"type", "bite"}, {"d", pack_bite(bite)}}));
+        tell_bait(id, p, p.rig.bait);  // after the bite, which uses some
     }
     return out;
 }
