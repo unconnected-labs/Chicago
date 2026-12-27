@@ -22,6 +22,9 @@ rm -rf "$out/content/Resources"
 (cd "$game" && find Resources -name '*.tres' | tar -cf - -T -) | tar -xf - -C "$out/content"
 # what the server needs of the skate park: its solid shapes, the map's own ground
 mkdir -p "$out/content/engine/assets/mods"
+# shop scenes and our own cosmetics list, for the prices
+(cd "$game" && find Scenes/HUD/Shop/ShopSetups -name '*.tscn' | tar -cf - -T -) | tar -xf - -C "$out/content"
+cp "$game/engine/assets/mods/wardrobe.txt" "$out/content/engine/assets/mods/"
 cp assets/mods/skate_shapes.txt assets/mods/skate_map.txt "$out/content/engine/assets/mods/"
 mkdir -p "$out/mods"
 cp modding/MODDING.md "$out/"

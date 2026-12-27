@@ -49,10 +49,18 @@ void VoiceChat::device() {
     }
     if (g_permission != 1) return;
 #else
-    if (asked_) return;  // tried once: no microphone
+    // none last time: look again in a bit, someone might plug one in
+    if (asked_ && --retry_ > 0) return;
     asked_ = true;
+    retry_ = 300;
 #endif
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) return SDL_Log("voice: %s", SDL_GetError());
+#ifndef SDL_PLATFORM_ANDROID
+    // pipewire happily opens "the default" when theres no mic at all, so count them first
+    int mics = 0;
+    SDL_free(SDL_GetAudioRecordingDevices(&mics));
+    if (mics == 0) return SDL_Log("voice: no microphone");
+#endif
     const SDL_AudioSpec spec{SDL_AUDIO_S16, 1, kRate};
     stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &spec, nullptr, nullptr);
     if (!stream_) return SDL_Log("voice: no microphone: %s", SDL_GetError());

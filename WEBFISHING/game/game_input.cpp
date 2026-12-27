@@ -38,9 +38,14 @@ void Game::emote(int cell) {
     if (state_ != State::Walking) return;
     // one at a time: not again, nor another, until this one has played out
     if (!stuck_.empty() && input_.emote == stuck_ && emote_frames_ > 0) return;
+    perform(id, kEmotes[cell].emotion);
+}
+
+// _play_emote: the move, the face that goes with it and the meow if its that one
+void Game::perform(const std::string& id, const char* face) {
     input_.emote.clear();
     play(id, true, int(characters_->seconds(id) * 60));
-    input_.face = kEmotes[cell].emotion;
+    input_.face = face;
     face_frames_ = 144;  // 2.4 s
     stuck_ = id;  // _play_emote: feet stay put untill it is over
     mood(id, body_.position, yaw_);
@@ -365,7 +370,7 @@ void Game::event(const SDL_Event& event) {
         if (event.button.button != SDL_BUTTON_LEFT) return;
         shop_->motion(shop_x(event.button.x / scale_), shop_y(event.button.y / scale_));
         if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) shop_->press();
-        else if (shop_->release(saves_.player(), saves_.game())) saves_.quick_save();
+        else if (shop_->release(saves_.player(), saves_.game())) saves_.quick_save(), tell_wallet();
         if (const std::string said = shop_->take_notice(); !said.empty()) notify(said);
         return;
     }

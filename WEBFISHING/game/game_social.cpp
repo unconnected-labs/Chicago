@@ -146,7 +146,13 @@ void Game::net(const NetEvent& event) {
         // _punched: thrown back and up if it was close
         r.spared = number("ng") != 0;
         const int punches = int(number("k"));
-        if (r.placed && punches > r.punches && r.zone == zone_) punch_stars(r.position, r.yaw);
+        if (r.placed && punches > r.punches && r.zone == zone_) {
+            // the whole punch: the dip and the thwack, not only the stars
+            punch_stars(r.position, r.yaw);
+            r.anim.land = std::min(r.anim.land + 1.0f, 1.0f);
+            const float far = std::max(length(r.position - eye_), 4.0f);
+            audio_.play(sounds_[sfxPunch], heard(0.2f, -8) - 20 * std::log10(far / 4), Audio::kSfx);
+        }
         if (r.placed && punches > r.punches && r.zone == zone_ && options_.choice[kPunchable] == 0 &&
             punch_mover(mover_, r.position, r.yaw, r.tackle.held == "boxing_glove_super"))
             input_.face = "angry", face_frames_ = 90;

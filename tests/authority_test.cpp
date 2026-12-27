@@ -1,4 +1,5 @@
 // the host has the last word on where a player is
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -49,13 +50,15 @@ int main() {
                                             {"cosmetics_unlocked", Variant::array()}});
         for (int i = 1; i <= 250; ++i) save.find("inventory")->items().push_back(item(i, "fish_lake_salmon", 40));
         const Variant mine = save;
+        const Prices prices = load_prices(zones.parent_path().parent_path());
+        CHECK(!prices.empty() && prices.items.count("potion_coffee") && prices.items.count("skateboard"));
         Ledger books;
         WalletSent sent;
         auto tell = [&] {
             int refused = 0;
             for (const Variant& m : wallet_changes(save, sent)) {
                 CHECK(m.encode().size() < 16 * 1024);
-                refused += books.apply(m, game);
+                refused += books.apply(m, game, prices);
             }
             return refused;
         };
@@ -76,14 +79,46 @@ int main() {
         bag.pop_back();
         save.set("money", std::int64_t(100000 + value));
         CHECK(tell() == 0 && books.money() == 25 + value && !books.has(901));
-        // a shop tool and a bought look
-        save.set("money", std::int64_t(100000 + value - 10));
-        bag.push_back(item(902, "fishing_rod_simple", 1));
-        save.find("cosmetics_unlocked")->items().emplace_back("hat_green");
-        CHECK(tell() == 0 && !books.refused("hat_green"));
-        // a look for free isnt
-        save.find("cosmetics_unlocked")->items().emplace_back("hat_free");
-        CHECK(tell() == 1 && books.refused("hat_free"));
+        // shop things at the shop price, not a cent under
+        std::int64_t have = 100000 + value;
+        auto spend = [&](std::int64_t much) { save.set("money", have -= much); };
+        books.grant_money(5000);
+        save.set("money", have += 5000);
+        CHECK(tell() == 0);
+        const int coffee = prices.items.at("potion_coffee"), board = prices.items.at("skateboard");
+        bag.push_back(item(902, "potion_coffee", 1));
+        spend(coffee);
+        CHECK(tell() == 0 && books.has(902));
+        bag.back().set("count", Variant(std::int64_t(3)));  // two more on the pile
+        spend(coffee * 2);
+        CHECK(tell() == 0);
+        bag.back().set("count", Variant(std::int64_t(9)));  // six free ones
+        CHECK(tell() == 1);
+        bag.push_back(item(903, "skateboard", 1));
+        spend(board - 1);
+        CHECK(tell() == 1 && !books.has(903));
+        bag.push_back(item(904, "skateboard", 1));  // nothing payed at all
+        CHECK(tell() == 1 && !books.has(904));
+        bag.push_back(item(905, "flashlight", 1));
+        spend(prices.items.at("flashlight"));
+        CHECK(tell() == 0);
+        bag.back().set("id", Variant("flashlight_dead"));
+        CHECK(tell() == 0 && books.has(905));
+        // looks the same
+        const auto& [hat, cost] = *std::find_if(prices.cosmetics.begin(), prices.cosmetics.end(),
+                                                [](const auto& c) { return c.second > 1; });
+        auto wear = [&](const std::string& id) { save.find("cosmetics_unlocked")->items().emplace_back(id); };
+        wear(hat);
+        spend(1);
+        CHECK(tell() == 1 && books.refused(hat));
+        const auto next = std::find_if(prices.cosmetics.begin(), prices.cosmetics.end(),
+                                       [&](const auto& c) { return c.second > 1 && c.first != hat; });
+        wear(next->first);
+        spend(next->second);
+        CHECK(tell() == 0 && !books.refused(next->first));
+        wear("not_sold_anywhere");
+        spend(100);
+        CHECK(tell() == 1);
         // gifting: only real ones, only once
         CHECK(!books.send(item(900, "fish_lake_salmon", 900), game));
         CHECK(books.send(item(1, "fish_lake_salmon", 40), game));

@@ -27,6 +27,7 @@ public:
     bool open_already() const { return wanted_; }
     // what has been heard since the last call, as packets to send: while `talking` (a key held)
     std::vector<std::vector<std::uint8_t>> capture(bool talking, bool open_mic);
+    bool no_mic() const { return wanted_ && asked_ && !stream_; }  // looked, found none
     bool speaking() const { return speaking_ > 0; }  // our own voice, for the mouth
     void feed(const std::int16_t* samples, int count);
 
@@ -49,6 +50,7 @@ private:
     std::vector<std::int16_t> waiting_;  // not yet a frame
     std::map<std::uint64_t, Speaker> heard_;
     std::uint16_t number_ = 0;
+    int retry_ = 0;
     int speaking_ = 0, gate_ = 0;  // frames left: mouth moving, open mic staying open
     void device();
 };

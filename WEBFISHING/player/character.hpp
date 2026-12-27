@@ -13,6 +13,7 @@
 #include "render/renderer.hpp"
 #include "core/variant.hpp"
 #include "render/world.hpp"
+#include "save/boards.hpp"
 
 namespace chicago {
 
@@ -116,11 +117,6 @@ struct FrameMesh {
     }
 };
 
-// the skateboards, as tools/mod_skate.py orders them
-inline constexpr const char* kBoardIds[]{"skateboard", "skateboard_xkill", "skateboard_lexxie", "skateboard_lastlife",
-                                         "skateboard_naginata"};
-// about what such a deck, complete, costs outside the game
-inline constexpr int kBoardCost[]{60, 110, 130, 150, 170};
 inline int board_of(std::string_view id) {
     for (int i = 0; i < 5; ++i)
         if (id == kBoardIds[i]) return i;

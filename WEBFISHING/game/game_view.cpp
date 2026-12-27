@@ -736,6 +736,7 @@ void Game::draw(std::vector<Quad>& out) {
         out.push_back(box_quad(r.grown(grow, grow), scale_, kCream, 32));
         out.push_back(box_quad(r.grown(grow - 5, grow - 5), scale_, kGreen, 28));
         draw_mic(out, scale_, r.x + r.w / 2, r.y + r.h / 2, over ? 36.0f : 32.0f, voice_muted_);
+        if (talk_.no_mic() && !voice_muted_) text(out, "no mic", r.x + r.w / 2, r.y - 22, kCream, true);
     }
     if (wheel_fade_ > 0.02f && !paused_) {
         const float side = 0.6f * (height_ - 24) * (0.6f + 0.4f * wheel_fade_), cell = (side - 8) / 3;

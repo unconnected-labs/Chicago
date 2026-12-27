@@ -264,6 +264,8 @@ const GameData* Referee::data() {
     if (!data_ && !no_data_) {
         try {
             data_ = load_game_data(zones_.parent_path().parent_path());
+            prices_ = load_prices(zones_.parent_path().parent_path());
+            if (prices_.empty()) std::fprintf(stderr, "no shop files, prices arent checked\n");
         } catch (const std::exception& error) {
             no_data_ = true;
             std::fprintf(stderr, "no fishing, %s\n", error.what());
@@ -400,7 +402,7 @@ std::optional<Variant> Referee::roll(std::uint64_t id, const Variant& ask, const
 int Referee::wallet(std::uint64_t id, const Variant& message) {
     const auto found = players_.find(id);
     const GameData* game = data();
-    return found != players_.end() && game ? found->second.ledger.apply(message, *game) : 0;
+    return found != players_.end() && game ? found->second.ledger.apply(message, *game, prices_) : 0;
 }
 
 int Referee::post(std::uint64_t from, std::uint64_t to, Variant& letter) {

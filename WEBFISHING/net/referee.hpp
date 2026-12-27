@@ -100,6 +100,7 @@ private:
     std::multimap<std::string, std::string> shapes_;  // zones/props.txt
     std::map<std::uint64_t, Player> players_;
     std::optional<GameData> data_;
+    Prices prices_;
     bool no_data_ = false;
     std::mt19937 random_{std::random_device{}()};
 };

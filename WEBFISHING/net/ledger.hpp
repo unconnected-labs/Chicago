@@ -2,6 +2,7 @@
 // stuff it cant explain just dont count here (no gifting it, no showing it off)
 #pragma once
 #include <cstdint>
+#include <filesystem>
 #include <map>
 #include <set>
 #include <string>
@@ -12,10 +13,18 @@
 
 namespace chicago {
 
+// what things cost and what can be had for free, from the shops and our quests
+struct Prices {
+    std::map<std::string, int> items, cosmetics;  // the cheapest anywhere
+    std::set<std::string> reward_items, reward_cosmetics;  // quests can give these
+    bool empty() const { return items.empty(); }  // no shop files: dont refuse on price
+};
+Prices load_prices(const std::filesystem::path& game_dir);
+
 class Ledger {
 public:
     // a "wallet" message off the network, gives back how many things got refused
-    int apply(const Variant& message, const GameData& game);
+    int apply(const Variant& message, const GameData& game, const Prices& prices);
 
     // things the server handed out itself
     void grant_item(const std::string& id, float size, int quality);
@@ -32,13 +41,16 @@ public:
     bool has(std::int64_t ref) const { return items_.count(ref) > 0; }
 
 private:
-    struct Item { std::string id; double size = 1; std::int64_t quality = 0; bool here = true, used = false; };
+    struct Item { std::string id; double size = 1; std::int64_t quality = 0, count = 1; bool here = true, used = false; };
+    // turned up with no explanation yet, to be payed for by the money in the same report
+    struct Owed { std::int64_t ref, count; };
     struct Quest { std::int64_t tier = 0, gold = 0; };
     bool take_grant(const Item& item);
     bool use(const std::string& id);
 
     std::map<std::int64_t, Item> items_;
     std::vector<Item> grants_;
+    std::vector<Owed> owed_;
     std::set<std::string> cosmetics_, bad_cosmetics_;
     std::map<std::int64_t, Quest> quests_;
     std::int64_t money_ = 0, reported_ = 0, budget_ = 0;

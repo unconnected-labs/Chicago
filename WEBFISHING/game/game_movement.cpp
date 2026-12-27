@@ -145,10 +145,11 @@ void Game::move() {
             if (roll(0, 1) < 0.6f) {
                 trip = true;
             } else {
-                constexpr const char* kAntics[]{"emote_love", "emote_angry", "emote_sad", "emote_surprised",
-                                               "emote_cheer", "emote_bark"};
-                play(kAntics[random_() % 6], false, 90);
-                stuck_ = input_.emote;
+                constexpr std::pair<const char*, const char*> kAntics[]{
+                    {"emote_love", "love"},           {"emote_angry", "angry"}, {"emote_sad", "sad"},
+                    {"emote_surprised", "surprised"}, {"emote_cheer", "happy"}, {"emote_bark", "bark_ready"}};
+                const auto& [id, face] = kAntics[random_() % 6];
+                if (skate_.board < 0) perform(id, face);
             }
         }
     }

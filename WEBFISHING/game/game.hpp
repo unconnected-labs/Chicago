@@ -43,6 +43,7 @@ class Mods;
 class Game {
 public:
     void emote(int cell);  // a square of the emote wheel
+    void perform(const std::string& id, const char* face);
     // puts an owned prop down in front of the player, or takes it away again
     void place_prop(std::int64_t ref);
     void stand_props();
