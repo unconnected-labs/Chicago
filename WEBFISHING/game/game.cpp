@@ -141,6 +141,9 @@ void Game::enter(const std::string& name, VkExtent2D world_size) {
         others_[other.id] = {other.name, "", Appearance::from(other.cosmetics)};
     // and what was already standing when we got here
     for (const auto& [who, list] : session_.placed()) heard_props(who, list);
+    if (remote())  // drinks from before dont count here, the server never saw them
+        brew_.boost = brew_.bounce = brew_.catching = 0, brew_.speed = brew_.jump = brew_.dive = 1,
+        brew_.chance = brew_.reel = brew_.xp = 1, brew_.gold_lo = brew_.gold_hi = brew_.gold_part = 0;
     anim_ = {};
     input_ = {};
     pile_batteries();

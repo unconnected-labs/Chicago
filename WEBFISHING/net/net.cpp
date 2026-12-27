@@ -515,6 +515,10 @@ void Session::send_props(const Variant& list) {
     send_all(V::dictionary({{"type", "placed"}, {"id", std::int64_t(id_)}, {"l", list}}), true);
 }
 
+void Session::send_drink(std::int64_t ref) {
+    if (mode_ == Mode::Joined) send(host_id_, V::dictionary({{"type", "drink"}, {"r", ref}}), true);
+}
+
 void Session::send_line(const Variant& line) {
     if (mode_ != Mode::Joined) return;
     V message = line;
@@ -899,6 +903,8 @@ void Session::from_client(std::uint64_t from, const std::string& type, const V& 
         admin_message(from, message);
     } else if (type == "respawn") {
         if (referee_) referee_->respawn(from);
+    } else if (type == "drink") {
+        if (referee_) referee_->drink(from, message.find("r") ? message.find("r")->as_int() : 0);
     } else if (type == "line") {
         if (referee_) referee_->line(from, message);
     } else if (type == "roll") {

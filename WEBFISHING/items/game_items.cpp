@@ -322,14 +322,7 @@ void Game::use_tool(const std::string& id) {
         remove_one(ref);
         saves_.quick_save();
     } else if (id.rfind("potion_", 0) == 0) {
-        // the action_params of Resources/Items/potion_*.tres
-        constexpr std::pair<const char*, const char*> kBrews[]{
-            {"beer", "beer"}, {"wine", "beer_big"}, {"bounce", "bounce"}, {"bouncebig", "bounce_big"},
-            {"catch", "catch"}, {"catch_big", "catch_big"}, {"catch_deluxe", "catch_deluxe"}, {"grow", "growth"},
-            {"small", "shrink"}, {"revert", "revert"}, {"speed", "speed"}, {"speed_burst", "speed_burst"},
-            {"coffee", "coffee"}, {"milk", "milk"}, {"fizz", "fizz"}};
-        for (const auto& [name, kind] : kBrews)
-            if (id.substr(7) == name) drink(kind);
+        if (const std::string kind = brew_of(id); !kind.empty()) drink(kind);
     } else if (id.rfind("fish_trap", 0) == 0) {
         place_prop(held_ref_);  // used again, it is taken up
     } else if (id == "flashlight_dead") {
@@ -619,6 +612,7 @@ void Game::drink(const std::string& kind) {
     if (drinking_ > 0) return;
     drinking_ = 138;  // the "drink" animaton, 2.29 s
     drinking_ref_ = held_ref_;
+    if (remote()) tell_wallet(), session_.send_drink(drinking_ref_);  // the server has to see you had it
     play("drink", false, drinking_);
     bool capless = true;
     auto resize = [&](float to) {
@@ -629,23 +623,20 @@ void Game::drink(const std::string& kind) {
     if (kind == "growth") resize(size_goal_ + 0.1f), capless = false;
     else if (kind == "shrink") resize(size_goal_ - 0.1f), capless = false;
     else if (kind == "revert") resize(1), brew_.drunk = std::max(brew_.drunk - 20000, 0);
-    else if (kind == "speed") brew_.boost = 18000, brew_.speed = 1.3f;
-    else if (kind == "speed_burst") brew_.boost = 900, brew_.speed = 4;
-    else if (kind == "coffee") brew_.boost = 10800, brew_.speed = 1.3f;
+    else if (const Brewed b = brewed(kind); b.speed > 0) brew_.boost = b.frames, brew_.speed = b.speed;
     else if (kind == "milk") brew_.drunk = std::max(brew_.drunk - 20000, 0);
-    else if (kind == "fizz") brew_.bounce = 900, brew_.jump = 2, brew_.dive = 2, capless = false;
     else if (kind.rfind("catch", 0) == 0) {
         const bool plain = kind == "catch", deluxe = kind == "catch_deluxe";
-        brew_.catching = 18000;
-        brew_.chance = plain ? 1.15f : 1.3f, brew_.reel = plain ? 1.25f : 1.45f;
+        brew_.catching = brewed(kind).frames;
+        brew_.chance = brewed(kind).chance, brew_.reel = plain ? 1.25f : 1.45f;
         brew_.xp = deluxe ? 1.25f : 1;
         brew_.gold_lo = plain ? 1 : 0, brew_.gold_hi = plain ? 10 : 0;
         brew_.gold_part = kind == "catch_big" ? 0.25f : 0;
         capless = false;
     } else if (kind == "beer") brew_.drunk = std::min(brew_.drunk + 9000, 100000), capless = false;
     else if (kind == "beer_big") brew_.drunk = std::min(brew_.drunk + 42000, 100000);
-    else if (kind == "bounce") brew_.bounce = 1200, brew_.jump = 2, brew_.dive = 2, capless = false;
-    else if (kind == "bounce_big") brew_.bounce = 600, brew_.jump = 4, brew_.dive = 3.5f, capless = false;
+    else if (const Brewed b = brewed(kind); b.jump > 0)
+        brew_.bounce = b.frames, brew_.jump = b.jump, brew_.dive = b.dive, capless = false;
     sound(capless ? sfxDrinkNoCap : sfxDrink, -4);
     quests("drink");
 }

@@ -133,6 +133,15 @@ int main() {
         save.find("bait_unlocked")->items().emplace_back("worms");
         spend(100);
         CHECK(tell() >= 0 && books.rod_luck() == 1);
+        // drinking takes one you have, once each
+        auto& now = save.find("inventory")->items();  // the sets above moved it
+        now.push_back(Variant::dictionary({{"id", "potion_speed"}, {"ref", std::int64_t(950)}, {"size", 1.0}, {"quality", std::int64_t(0)}}));
+        books.grant_item("potion_speed", 1, 0);
+        tell();
+        CHECK(books.drink(950) == "speed" && books.drink(950).empty() && books.drink(12345).empty());
+        now.pop_back();
+        tell();
+        CHECK(!books.has(950));
         // only whats on their record shows on them
         CHECK(books.shows("species_cat") && books.shows(next->first) && !books.shows(hat) && !books.shows("hat_nobody_reported"));
         CHECK(!books.send(item(1, "fish_lake_salmon", 40), game));

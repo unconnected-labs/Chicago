@@ -77,6 +77,7 @@ void Referee::update(float dt) {
         p.digs = std::min(p.digs + t / 2, 3.0f);
         p.tickets = std::min(p.tickets + t / 3, 3.0f);
         p.chests = std::min(p.chests + t / 2, 3.0f);
+        for (float* left : {&p.speedy_left, &p.bouncy_left, &p.lucky_left}) *left = std::max(*left - dt, 0.0f);
         // buddy catches come from buckets you actualy put down
         const float buckets = float(std::count_if(p.props.begin(), p.props.end(),
                                                   [](const Prop& q) { return q.code.rfind("fish_trap", 0) == 0; }));
@@ -141,6 +142,18 @@ bool Referee::warp(std::uint64_t id, const std::string& zone, const std::string&
     return true;
 }
 
+void Referee::drink(std::uint64_t id, std::int64_t ref) {
+    const auto found = players_.find(id);
+    if (found == players_.end() || !data()) return;
+    Player& p = found->second;
+    const Brewed b = brewed(p.ledger.drink(ref));
+    // a bit of slack, their clock stops while loading
+    const float seconds = float(b.frames) / 60 * 1.1f + 5;
+    if (b.speed > 0) p.speedy = b, p.speedy_left = seconds;
+    if (b.jump > 0) p.bouncy = b, p.bouncy_left = seconds;
+    if (b.chance > 0) p.lucky = b, p.lucky_left = seconds;
+}
+
 void Referee::inputs(std::uint64_t id, const Variant& list) {
     const auto found = players_.find(id);
     if (found == players_.end() || found->second.zone.empty()) return;
@@ -152,6 +165,11 @@ void Referee::inputs(std::uint64_t id, const Variant& list) {
         p.fresh = true;
         if (p.credit < 1) continue;  // faster than time goes: not moved
         --p.credit;
+        if (data()) {  // no faster or bouncier than what theyve drunk
+            in.speed = std::min(in.speed, p.speedy_left > 0 ? p.speedy.speed : 1.0f);
+            in.jump = std::min(in.jump, p.bouncy_left > 0 ? p.bouncy.jump : 1.0f);
+            in.dive = std::min(in.dive, p.bouncy_left > 0 ? p.bouncy.dive : 1.0f);
+        }
         p.queued.push_back(in);
     }
 }
@@ -345,6 +363,7 @@ void Referee::line(std::uint64_t id, const Variant& message) {
     }
     const float drink = brew ? float(brew->as_real()) : 1;
     p.rig.brew = std::isfinite(drink) ? std::clamp(drink, 1.0f, 1.3f) : 1;
+    if (data()) p.rig.brew = std::min(p.rig.brew, p.lucky_left > 0 ? p.lucky.chance : 1.0f);
     p.rig.reeling = reeling && reeling->as_int() != 0;
 }
 

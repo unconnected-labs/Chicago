@@ -32,6 +32,12 @@ struct Cast {
 // LURE_DATA's effect_id for a lure
 std::string lure_effect(const std::string& lure);
 
+// what drinking a potion item does (player.gd _consume_item). "" if it isnt one
+std::string brew_of(const std::string& item);
+// the parts the server checks too, frames are at 60 hz
+struct Brewed { float speed = 0, jump = 0, dive = 0, chance = 0; int frames = 0; };
+Brewed brewed(const std::string& kind);
+
 // QUALITY_DATA "color", for borders
 inline constexpr Color kQualityColors[]{{0, 0, 0, 0},         {0.835f, 0.667f, 0.451f, 1}, {0.643f, 0.616f, 0.612f, 1},
                                         {0, 0.522f, 0.514f, 1}, {0.902f, 0.616f, 0, 1},     {0.804f, 0.016f, 0.384f, 1}};

@@ -9,6 +9,7 @@
 #include <random>
 #include <vector>
 
+#include "fishing/fishing.hpp"
 #include "fishing/odds.hpp"
 #include "net/ledger.hpp"
 #include "net/sim.hpp"
@@ -41,6 +42,8 @@ public:
     // moves everyone whose inputs have arrived, each on whichever thread is free
     void run();
 
+    // drinking smth they have, the boost runs out on the servers clock too
+    void drink(std::uint64_t id, std::int64_t ref);
     // a line in the water, or pulled out of it
     void line(std::uint64_t id, const Variant& message);
     bool anyone_fishing() const {
@@ -87,6 +90,9 @@ private:
         bool cloud = false;  // their rain lure rolled a cloud thats not out yet
         Rig rig;
         float failed = 0, wait = 0;
+        // what theyve drunk and the seconds it has left
+        Brewed speedy, bouncy, lucky;
+        float speedy_left = 0, bouncy_left = 0, lucky_left = 0;
         // how many more of each roll they can have right now
         float digs = 3, tickets = 3, chests = 3, buddies = 0;
         std::vector<Vec3> dug;

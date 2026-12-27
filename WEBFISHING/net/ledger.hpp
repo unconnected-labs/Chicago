@@ -47,12 +47,14 @@ public:
     bool has_lure_effect(const std::string& effect) const;
     int rod_chance() const { return rod_chance_; }
     int rod_luck() const { return rod_luck_; }
+    // one gets drunk, gives back what kind. "" if they havent got it
+    std::string drink(std::int64_t ref);
     bool has(std::int64_t ref) const { return items_.count(ref) > 0; }
     // theyve got something that places this prop
     bool holds_prop(const std::string& code, const GameData& game) const;
 
 private:
-    struct Item { std::string id; double size = 1; std::int64_t quality = 0, count = 1; bool here = true, used = false; };
+    struct Item { std::string id; double size = 1; std::int64_t quality = 0, count = 1; bool here = true, used = false; std::int64_t swigs = 0; };  // swigs: drunk, not gone yet
     // turned up with no explanation yet, to be payed for by the money in the same report
     struct Owed { std::int64_t ref, count; };
     struct Quest { std::int64_t tier = 0, gold = 0; };

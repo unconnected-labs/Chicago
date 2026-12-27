@@ -57,6 +57,31 @@ std::string lure_effect(const std::string& lure) {
     return "";
 }
 
+std::string brew_of(const std::string& item) {
+    // the action_params of Resources/Items/potion_*.tres
+    constexpr std::pair<const char*, const char*> kBrews[]{
+        {"beer", "beer"}, {"wine", "beer_big"}, {"bounce", "bounce"}, {"bouncebig", "bounce_big"},
+        {"catch", "catch"}, {"catch_big", "catch_big"}, {"catch_deluxe", "catch_deluxe"}, {"grow", "growth"},
+        {"small", "shrink"}, {"revert", "revert"}, {"speed", "speed"}, {"speed_burst", "speed_burst"},
+        {"coffee", "coffee"}, {"milk", "milk"}, {"fizz", "fizz"}};
+    if (item.rfind("potion_", 0) == 0)
+        for (const auto& [name, kind] : kBrews)
+            if (item.substr(7) == name) return kind;
+    return "";
+}
+
+Brewed brewed(const std::string& kind) {
+    if (kind == "speed") return {1.3f, 0, 0, 0, 18000};
+    if (kind == "speed_burst") return {4, 0, 0, 0, 900};
+    if (kind == "coffee") return {1.3f, 0, 0, 0, 10800};
+    if (kind == "fizz") return {0, 2, 2, 0, 900};
+    if (kind == "bounce") return {0, 2, 2, 0, 1200};
+    if (kind == "bounce_big") return {0, 4, 3.5f, 0, 600};
+    if (kind == "catch") return {0, 0, 0, 1.15f, 18000};
+    if (kind == "catch_big" || kind == "catch_deluxe") return {0, 0, 0, 1.3f, 18000};
+    return {};
+}
+
 // player.gd _on_fish_timer_timeout, from the pool to the quality
 bool roll_catch(const GameData& game, const Cast& cast, std::mt19937& random, Catch& out) {
     const Bait& b = bait_data(cast.bait);

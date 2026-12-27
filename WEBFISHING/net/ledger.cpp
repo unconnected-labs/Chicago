@@ -134,6 +134,14 @@ bool Ledger::has_lure_effect(const std::string& effect) const {
            std::any_of(lures_.begin(), lures_.end(), [&](const std::string& id) { return lure_effect(id) == effect; });
 }
 
+std::string Ledger::drink(std::int64_t ref) {
+    const auto found = items_.find(ref);
+    if (found == items_.end() || !found->second.here || found->second.swigs >= found->second.count) return "";
+    const std::string kind = brew_of(found->second.id);
+    if (!kind.empty()) ++found->second.swigs;
+    return kind;
+}
+
 int Ledger::apply(const Variant& message, const GameData& game, const Prices& prices) {
     int refused = 0;
     heard_ = true;
@@ -163,6 +171,7 @@ int Ledger::apply(const Variant& message, const GameData& game, const Prices& pr
                 // more on the pile has to be payed for
                 const std::int64_t extra = item.count - found->second.count;
                 item.used = found->second.used;
+                item.swigs = std::max<std::int64_t>(found->second.swigs - std::max<std::int64_t>(-extra, 0), 0);
                 found->second = item;  // back out of the aquarium or whatever
                 if (!trust && extra > 0) owed_.push_back({ref, extra});
             } else if (trust || take_grant(item)) {
@@ -177,7 +186,10 @@ int Ledger::apply(const Variant& message, const GameData& game, const Prices& pr
         }
     if (const Variant* gone = message.find("r"); gone && gone->is_array())
         for (const Variant& ref : gone->items())
-            if (const auto found = items_.find(ref.as_int()); found != items_.end()) found->second.here = false;
+            if (const auto found = items_.find(ref.as_int()); found != items_.end()) {
+                if (found->second.swigs > 0) items_.erase(found);  // drunk, not somthing to sell
+                else found->second.here = false;
+            }
 
     bool claimed = false;
     std::int64_t pot = 0;  // spent in this report, to pay for what turned up

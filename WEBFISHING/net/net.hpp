@@ -126,6 +126,7 @@ public:
     void send_input(const std::vector<MoveInput>& inputs);  // client: keys held
     void send_warp(const std::string& zone, const std::string& spawn, const Vec3* at = nullptr);
     void send_respawn();
+    void send_drink(std::int64_t ref);  // client: drinking that one
     void send_line(const Variant& line);  // client: where your bobber is
     void send_roll(const Variant& ask);   // client: roll smth for me
     void send_props(const Variant& list);
