@@ -67,14 +67,14 @@ public:
     // what the ground looks like it is made of, for the sound of a step on it
     enum class Ground { Grass, Gravel, Wood, Stone, Sand, Count };
     Ground ground_at(Vec3 feet) const;
-    void add_ground(Ground kind, Vec3 a, Vec3 b, Vec3 c) { grounds_.push_back({a, b, c, kind}); }
-    void add_water_triangle(Vec3 a, Vec3 b, Vec3 c) { casting_.push_back({a, b, c}); }
+    void add_ground(Ground kind, Vec3 a, Vec3 b, Vec3 c);
+    void add_water_triangle(Vec3 a, Vec3 b, Vec3 c);
     // the highest "valid_water" surface under (x, z) below `from`
     bool water_surface(float x, float z, float from, float& y) const;
     // whether a cast coming down from `from` meets watter before the ground or anything the camera
     // (and so the ray) stops at
     bool casts_into(float x, float z, float from, float& y) const;
-    void add_camera_triangle(Vec3 a, Vec3 b, Vec3 c) { camera_.push_back({a, b, c}); }
+    void add_camera_triangle(Vec3 a, Vec3 b, Vec3 c);
     // for a room: its tall walls stop the camera too, under a ceiling at thier tops
     void enclose_camera();
     // a cave in an open map: while the palyer is in `where` with rock overhead
@@ -138,6 +138,16 @@ public:
     float wade = 0;              // water drawn deeper than this over the feet drowns
 
 private:
+    // which triangles lie over each square of the map, so asking whats under a point dont walk them all
+    struct Columns {
+        std::unordered_map<long long, std::vector<int>> cells;
+        std::vector<int> wide;  // a sea or such, over too many squares to list in each
+        void add(int index, Vec3 a, Vec3 b, Vec3 c);
+        void trim(std::size_t count);  // forgets those from `count` on
+        // calls `test` with each that may lie over (x, z), till one answers true
+        template <class F> bool any(float x, float z, F&& test) const;
+    };
+    Columns water_columns_, camera_columns_, ground_columns_;
     struct Mark { Vec3 a, b, c; };
     struct Area { Vec3 at, x, y, z; int kind; };  // a box, by its half axes
     void add_mark(Vec3 a, Vec3 b, Vec3 c);

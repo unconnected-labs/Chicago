@@ -206,6 +206,41 @@ void Level::add_triangle(Vec3 a, Vec3 b, Vec3 c) {
         for (int z = z0; z <= z1; ++z) grid_[cell(x, z)].push_back(index);
 }
 
+void Level::Columns::add(int index, Vec3 a, Vec3 b, Vec3 c) {
+    const int x0 = int(std::floor(std::min({a.x, b.x, c.x}) / kCell)), x1 = int(std::floor(std::max({a.x, b.x, c.x}) / kCell));
+    const int z0 = int(std::floor(std::min({a.z, b.z, c.z}) / kCell)), z1 = int(std::floor(std::max({a.z, b.z, c.z}) / kCell));
+    if (std::int64_t(x1 - x0 + 1) * (z1 - z0 + 1) > 64) return wide.push_back(index);
+    for (int x = x0; x <= x1; ++x)
+        for (int z = z0; z <= z1; ++z) cells[cell(x, z)].push_back(index);
+}
+
+void Level::Columns::trim(std::size_t count) {
+    auto added = [count](int i) { return std::size_t(i) >= count; };
+    for (auto& [at, list] : cells) std::erase_if(list, added);
+    std::erase_if(wide, added);
+}
+
+template <class F> bool Level::Columns::any(float x, float z, F&& test) const {
+    if (std::any_of(wide.begin(), wide.end(), test)) return true;
+    const auto found = cells.find(cell(int(std::floor(x / kCell)), int(std::floor(z / kCell))));
+    return found != cells.end() && std::any_of(found->second.begin(), found->second.end(), test);
+}
+
+void Level::add_ground(Ground kind, Vec3 a, Vec3 b, Vec3 c) {
+    ground_columns_.add(int(grounds_.size()), a, b, c);
+    grounds_.push_back({a, b, c, kind});
+}
+
+void Level::add_water_triangle(Vec3 a, Vec3 b, Vec3 c) {
+    water_columns_.add(int(casting_.size()), a, b, c);
+    casting_.push_back({a, b, c});
+}
+
+void Level::add_camera_triangle(Vec3 a, Vec3 b, Vec3 c) {
+    camera_columns_.add(int(camera_.size()), a, b, c);
+    camera_.push_back({a, b, c});
+}
+
 bool Level::floor_below(float x, float z, float from, float& height) const {
     const auto found = grid_.find(cell(int(std::floor(x / kCell)), int(std::floor(z / kCell))));
     if (found == grid_.end()) return false;
@@ -353,6 +388,7 @@ void Level::clear_added() {
     for (auto& [at, list] : grid_) std::erase_if(list, [&](int i) { return std::size_t(i) >= fixed_[0]; });
     triangles_.resize(fixed_[0]);
     casting_.resize(fixed_[1]);
+    water_columns_.trim(fixed_[1]);
     water.resize(fixed_[2]);
     fishing.resize(fixed_[3]);
     for (auto& [at, list] : mark_grid_) std::erase_if(list, [&](int i) { return std::size_t(i) >= fixed_marks_; });
@@ -616,17 +652,25 @@ float Level::camera_reach(Vec3 from, Vec3 direction, float length) const {
     return nearest;
 }
 
+// where the upright line through (x, z) meets a triangle, false when it misses
+static bool meets(Vec3 a, Vec3 b, Vec3 c, float x, float z, float& at) {
+    const float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+    if (std::abs(d) < 1e-9f) return false;
+    const float u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d;
+    const float v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d, w = 1 - u - v;
+    if (u < 0 || v < 0 || w < 0) return false;
+    at = u * a.y + v * b.y + w * c.y;
+    return true;
+}
+
 bool Level::water_surface(float x, float z, float from, float& y) const {
     bool found = false;
-    for (const auto& [a, b, c] : casting_) {
-        const float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
-        if (std::abs(d) < 1e-9f) continue;
-        const float u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d;
-        const float v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d, w = 1 - u - v;
-        if (u < 0 || v < 0 || w < 0) continue;
-        const float at = u * a.y + v * b.y + w * c.y;
-        if (at <= from && (!found || at > y)) y = at, found = true;
-    }
+    water_columns_.any(x, z, [&](int i) {
+        const auto& [a, b, c] = casting_[std::size_t(i)];
+        float at = 0;
+        if (meets(a, b, c, x, z, at) && at <= from && (!found || at > y)) y = at, found = true;
+        return false;  // the highest, so all of them
+    });
     return found;
 }
 
@@ -634,26 +678,20 @@ bool Level::casts_into(float x, float z, float from, float& y) const {
     if (!water_surface(x, z, from, y)) return false;
     float ground = 0;
     if (!through_floor && floor_below(x, z, from, ground) && ground > y + 0.01f) return false;
-    for (const auto& [a, b, c] : camera_) {
-        const float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
-        if (std::abs(d) < 1e-9f) continue;
-        const float u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d;
-        const float v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d, w = 1 - u - v;
-        if (u < 0 || v < 0 || w < 0) continue;
-        const float at = u * a.y + v * b.y + w * c.y;
-        if (at > y + 0.01f && at <= from) return false;
-    }
+    auto in_way = [&](Vec3 a, Vec3 b, Vec3 c) {
+        float at = 0;
+        return meets(a, b, c, x, z, at) && at > y + 0.01f && at <= from;
+    };
+    if (camera_columns_.any(x, z, [&](int i) {
+            const auto& [a, b, c] = camera_[std::size_t(i)];
+            return in_way(a, b, c);
+        }))
+        return false;
     // stone and paths that nothing collides with still are not water
-    for (const auto& g : grounds_) {
-        const float d = (g.b.z - g.c.z) * (g.a.x - g.c.x) + (g.c.x - g.b.x) * (g.a.z - g.c.z);
-        if (std::abs(d) < 1e-9f) continue;
-        const float u = ((g.b.z - g.c.z) * (x - g.c.x) + (g.c.x - g.b.x) * (z - g.c.z)) / d;
-        const float v = ((g.c.z - g.a.z) * (x - g.c.x) + (g.a.x - g.c.x) * (z - g.c.z)) / d, w = 1 - u - v;
-        if (u < 0 || v < 0 || w < 0) continue;
-        const float at = u * g.a.y + v * g.b.y + w * g.c.y;
-        if (at > y + 0.01f && at <= from) return false;
-    }
-    return true;
+    return !ground_columns_.any(x, z, [&](int i) {
+        const Patch& g = grounds_[std::size_t(i)];
+        return in_way(g.a, g.b, g.c);
+    });
 }
 
 void Level::slope(Vec3 feet, float& dx, float& dz) const {
