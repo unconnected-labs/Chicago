@@ -113,6 +113,7 @@ public:
 private:
     enum class State { Walking, Charging, Cast, Waiting, Retract, Bite, Reeling, Caught, Obtain, Show, Stow };
     float heard(float unit_db, float max_db) const;
+    float pan(Vec3 at) const;  // which side of the camera a sound there is on
     enum Sound { sfxStep, sfxStepRun, sfxEquip, sfxSplash, sfxSplashSmall, sfxLand, sfxJump, sfxDiveWoosh, sfxDiveScrape, sfxReelSlow,
                  sfxReelFast, sfxWoosh, sfxStrum, sfxMenuA, sfxMenuB, sfxRustle, sfxBackpackOpen, sfxBackpackClose, sfxZip, sfxWear, sfxPunch, sfxTambourine, sfxPhone, sfxMeteor, sfxMeteorFly, sfxRain, sfxBell, sfxBounce, sfxDrink, sfxDrinkNoCap, sfxMiniReel, sfxClick, sfxBreak, sfxWin, sfxFail, sfxFailB, sfxDrown, sfxMeow, sfxHiss, sfxPurr, sfxWoof, sfxGrowl, sfxWhine, sfxKiss, sfxSwish, sfxTorch, sfxMenuUp, sfxBucket1, sfxBucket2, sfxBucket3, sfxBlip,
                  sfxLabelOpen, sfxLabelEnd, sfxBeepA, sfxBeepB, sfxScratch, sfxLottoWin, sfxJingleWin, sfxJingleLose, sfxRip,
@@ -254,7 +255,7 @@ private:
                       kSkateCombo, kSkateStick, kSkateFlub, kSkateBoost, kSkateSuper, kSkateSounds };
     std::array<int, kSkateSounds> skate_sounds_{};
     void load_skate();
-    void skate_sound(SkateSound which, float volume_db, float pitch = 1);
+    void skate_sound(SkateSound which, float volume_db, float pitch = 1, float pan = 0);
     void toggle_skate(int board);
     void stop_skate(bool fall);
     bool skate_way(const char* action, float right, float down) const;  // key or stick
@@ -435,7 +436,7 @@ private:
     float corrected_by_ = 0;
     std::vector<FrameMesh> posed_;  // one a remote player, kept for its memory
     Vec3 ear_was_{}, ear_velocity_{};
-    void utterance(int kind, const std::string& species, float volume_scale_db, float pitch = 1);
+    void utterance(int kind, const std::string& species, float volume_scale_db, float pitch = 1, float pan = 0);
     int uttered_ = 0, utterance_ = 0;
     bool freecam_ = false;
     Vec3 anchor_{};

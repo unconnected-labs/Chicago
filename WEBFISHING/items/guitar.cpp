@@ -101,13 +101,13 @@ std::string Guitar::recent() const {
     return out;
 }
 
-void Guitar::hear(unsigned code, int voice, float volume_db, float pitch) {
+void Guitar::hear(unsigned code, int voice, float volume_db, float pitch, float pan) {
     const int string = int(code & 7), f = int(code >> 3 & 15);
     if (string >= 6) return;
     const float start = float(f + 1) * 7.38f, from = start + (code & 128 ? 0.4f : 0.01f);
     const float volume = std::max(float(code >> 8 & 255) / 255, 0.05f);
     audio_.play_part(sounds_[std::size_t(string)], from, float(f + 2) * 7.38f - 0.01f - from,
-                     20 * std::log10(volume * 0.32f) + volume_db, Audio::kGuitar, voice + string, pitch);
+                     20 * std::log10(volume * 0.32f) + volume_db, Audio::kGuitar, voice + string, pitch, pan);
 }
 
 void Guitar::pluck(int string, float softness) {

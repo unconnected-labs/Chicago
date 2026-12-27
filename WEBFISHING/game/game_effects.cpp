@@ -9,6 +9,14 @@ float Game::heard(float unit_db, float max_db) const {
     return std::min(max_db, unit_db - 20 * std::log10(std::max(reach_, 0.1f)));
 }
 
+float Game::pan(Vec3 at) const {
+    const Vec3 way = at - eye_;
+    const float far = length(way);
+    if (far < 0.01f) return 0;
+    // never all to one side, so one earbud still gets it, and whats on top of the camera stays middle
+    return 0.75f * dot(way, right_) / far * std::min(far / 3, 1.0f);
+}
+
 void Game::sound(Sound which, float volume_db, float fixed_pitch) {
     const float far = 20 * std::log10(1.8f / std::max(reach_, 1.8f));
     float pitch = fixed_pitch > 0 ? fixed_pitch : 1;
@@ -292,7 +300,7 @@ void Game::bushes() {
             if (leaves_ < 0) leaves_ = audio_.load(game_ + "Sounds/Old/leaves.ogg");
             // unit_size 2.2, max_db -6, a pitch a tenth either way
             const float db = std::min(-6.0f, 20 * std::log10(2.2f / std::max(length(at - eye_), 0.1f)));
-            audio_.say(leaves_, std::pow(10.0f, db / 20), roll(0.91f, 1.1f), Audio::kSfx, 7000);
+            audio_.say(leaves_, std::pow(10.0f, db / 20), roll(0.91f, 1.1f), Audio::kSfx, 7000, pan(at));
         };
         for (const Level::Bush& bush : level_.bushes) at_bush(bush.at, bush.scale);
         for (const Placed* p : props_here())
@@ -355,7 +363,7 @@ void Game::waterfalls() {
     const float level = std::pow(10.0f, db / 20) * (1 - far / 55) * 0.70710678f;
     if (roar_ < 0 && far < 55) roar_ = audio_.load(game_ + "Sounds/waterfall.ogg", true);
     if (roar_ >= 0) audio_.loop(roar_, level > 0 ? 20 * std::log10(level) : -80.0f, level > 0,
-                               doppler(nearest, {}));
+                               doppler(nearest, {}), Audio::kSfx, pan(nearest));
 }
 
 Game::Carried Game::carried_picture() const {

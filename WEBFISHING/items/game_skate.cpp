@@ -41,8 +41,8 @@ void Game::load_skate() {
             audio_.load(game_ + "engine/assets/mods/skate_" + kSounds[i].file, kSounds[i].loop);
 }
 
-void Game::skate_sound(SkateSound which, float volume_db, float pitch) {
-    audio_.play(skate_sounds_[which], volume_db, Audio::kSfx, pitch);
+void Game::skate_sound(SkateSound which, float volume_db, float pitch, float pan) {
+    audio_.play(skate_sounds_[which], volume_db, Audio::kSfx, pitch, pan);
 }
 
 void Game::toggle_skate(int board) {
@@ -337,19 +337,20 @@ void Game::skate_heard(Remote& r, int board, int move, int flags) {
     const bool near = r.placed && r.zone == zone_ && far < 30;
     const float db = -6 - 20 * std::log10(std::max(far / 3.0f, 1.0f));
     const bool air = flags & 1;
+    const float side = pan(r.position);
     if (board < 0) {
         r.board = -1, r.pose = {}, r.input.skating = false;
         return;
     }
-    if (r.board < 0 && near) skate_sound(kSkateLand, db);
+    if (r.board < 0 && near) skate_sound(kSkateLand, db, 1, side);
     r.board = board, r.input.skating = true;
     const int count = move / 16;
     const SkateMove now = SkateMove(std::clamp(move % 16, 0, int(SkateMove::StepOn)));
     if (count != r.count || now != r.pose.move) {
-        if (near && tricky(now) && air) skate_sound(random_() % 2 ? kSkateHop : kSkateHop2, db);
+        if (near && tricky(now) && air) skate_sound(random_() % 2 ? kSkateHop : kSkateHop2, db, 1, side);
         r.count = count, r.pose.move = now, r.pose.since = 0;
     }
-    if (r.pose.air >= 0 && !air && near) skate_sound(kSkateLand, db);
+    if (r.pose.air >= 0 && !air && near) skate_sound(kSkateLand, db, 1, side);
     if (!air) r.pose.air = -1;
     else if (r.pose.air < 0) r.pose.air = 0;
 }
@@ -357,12 +358,13 @@ void Game::skate_heard(Remote& r, int board, int move, int flags) {
 // the nearest rider grinding is heard, if not oneself
 void Game::skate_noises() {
     if (skate_.board >= 0) return;
-    float nearest = 30;
+    float nearest = 30, side = 0;
     for (const auto& [id, r] : others_)
         if (r.board >= 0 && r.placed && r.zone == zone_ &&
             (r.pose.move == SkateMove::GrindSide || walling(r.pose.move)))
-            nearest = std::min(nearest, length(r.position - body_.position));
-    audio_.loop(skate_sounds_[kSkateGrind], -6 - 20 * std::log10(std::max(nearest / 3.0f, 1.0f)), nearest < 30);
+            if (const float far = length(r.position - body_.position); far < nearest) nearest = far, side = pan(r.position);
+    audio_.loop(skate_sounds_[kSkateGrind], -6 - 20 * std::log10(std::max(nearest / 3.0f, 1.0f)), nearest < 30, 1,
+                Audio::kSfx, side);
 }
 
 void Game::draw_sparks(FrameMesh& out) const {

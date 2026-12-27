@@ -138,7 +138,7 @@ void Game::net(const NetEvent& event) {
                 // ours: their jingle too, once, quieter the further off they are
                 const float far = std::max(length(r.position - eye_), 4.0f);
                 if (many > 0 && r.placed && r.zone == zone_ && far < 60)
-                    audio_.play(sounds_[sfxJingleWin], -20 * std::log10(far / 4), Audio::kSfx);
+                    audio_.play(sounds_[sfxJingleWin], -20 * std::log10(far / 4), Audio::kSfx, 1, pan(r.position));
             }
             r.ranks = ranks;
         }
@@ -157,7 +157,7 @@ void Game::net(const NetEvent& event) {
             punch_stars(r.position, r.yaw);
             r.anim.land = std::min(r.anim.land + 1.0f, 1.0f);
             const float far = std::max(length(r.position - eye_), 4.0f);
-            audio_.play(sounds_[sfxPunch], heard(0.2f, -8) - 20 * std::log10(far / 4), Audio::kSfx);
+            audio_.play(sounds_[sfxPunch], heard(0.2f, -8) - 20 * std::log10(far / 4), Audio::kSfx, 1, pan(r.position));
         }
         if (r.placed && punches > r.punches && r.zone == zone_ && options_.choice[kPunchable] == 0 &&
             punch_mover(mover_, r.position, r.yaw, r.tackle.held == "boxing_glove_super"))
@@ -170,7 +170,7 @@ void Game::net(const NetEvent& event) {
             if (kind->as_int() == 3) mood("kiss", r.position, r.yaw);
             if (far < 60)
                 utterance(int(std::clamp<std::int64_t>(kind->as_int(), 0, 3)), r.look.species,
-                          -20 * std::log10(far / 4) * (far > 4), doppler(r.position, r.velocity));
+                          -20 * std::log10(far / 4) * (far > 4), doppler(r.position, r.velocity), pan(r.position));
         }
         r.uttered = uttered;
         r.punches = punches;
@@ -197,7 +197,8 @@ void Game::net(const NetEvent& event) {
                 if (far < 30)
                     audio_.play(sounds_[beeps % 2 ? sfxBeepA : sfxBeepB],
                                 std::min(0.0f, 0.2f + 20 * std::log10(1.2f / far)), Audio::kSfx,
-                                std::clamp(number("bq"), 0.5f, 2.5f) * doppler(r.position, r.velocity));
+                                std::clamp(number("bq"), 0.5f, 2.5f) * doppler(r.position, r.velocity),
+                                pan(r.position));
             }
             r.beeps = beeps;
         }
@@ -220,7 +221,7 @@ void Game::net(const NetEvent& event) {
                 const int voice = 16 + int(event.id % 512) * 6;
                 for (int i = have - fresh; i < have; ++i) {
                     const unsigned code = unsigned(std::strtoul(hex.substr(std::size_t(i) * 4, 4).c_str(), nullptr, 16));
-                    guitar_->hear(code, voice, 20 * std::log10(std::max(gain, 0.001f)), doppler(r.position, r.velocity));
+                    guitar_->hear(code, voice, 20 * std::log10(std::max(gain, 0.001f)), doppler(r.position, r.velocity), pan(r.position));
                 }
                 r.anim.land = std::clamp(r.anim.land + 0.06f, 0.0f, 0.3f);
             }

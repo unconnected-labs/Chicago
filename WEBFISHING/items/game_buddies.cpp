@@ -55,7 +55,7 @@ void Game::step_buddies() {
         auto heard = [&](int sfx, float unit, float most) {
             if (p.zone != zone_ || far >= 25) return;
             audio_.play(sounds_[sfx], std::min(most, 20 * std::log10(unit / far)) + 20 * std::log10(1 - far / 25),
-                        Audio::kSfx);
+                        Audio::kSfx, 1, pan(p.at));
         };
         heard(sfxBucket1 + int(random_() % 3), 3.5f, -5);
         constexpr int kNeeds[]{12, 10, 8, 7, 6, 5};

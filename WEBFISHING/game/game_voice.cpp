@@ -50,15 +50,16 @@ void Game::voice_heard(std::uint64_t who, const std::string& packet) {
         talk_.decode(who, reinterpret_cast<const std::uint8_t*>(packet.data()), packet.size());
     if (samples.empty()) return;
     // only those in the same place are heard: from nearby, full to 4 units and gone by 40
-    float gain = 0;
+    float gain = 0, side = 0;
     if (const auto found = others_.find(who); found != others_.end() && found->second.placed &&
                                              found->second.zone == zone_) {
         const float far = length(found->second.position - body_.position);
         gain = options_.choice[kVoiceReach] == 1 ? 1.0f : std::clamp((40 - far) / 36, 0.0f, 1.0f);
         gain *= gain;
+        side = pan(found->second.position);
     }
     gain *= float(options_.slider[kVoiceVolume]) / 100;
-    audio_.speaker_push(who, samples.data(), samples.size(), gain);
+    audio_.speaker_push(who, samples.data(), samples.size(), gain, side);
     if (const int beat = talk_.beat(who); beat && gain > 0.01f) speech_->voice(who, beat == Syllables::kNew);
 }
 

@@ -530,7 +530,7 @@ void Game::interact() {
     }
 }
 
-void Game::utterance(int kind, const std::string& species, float volume_db, float pitch) {
+void Game::utterance(int kind, const std::string& species, float volume_db, float pitch, float pan) {
     const bool dog = species == "species_dog";
     // sound_manager: each kind's max_db, a little higher or lower each time
     constexpr float kLoud[]{-12, -9, -12, -6};
@@ -541,7 +541,7 @@ void Game::utterance(int kind, const std::string& species, float volume_db, floa
                       : rabbit    ? rabbit_voice_[std::size_t(kind)]
                                   : sounds_[std::size_t((dog ? sfxWoof : sfxMeow) + kind)];
     audio_.play(which, heard(0.2f, kLoud[kind]) + volume_db, Audio::kSfx,
-                pitch * std::uniform_real_distribution<float>(1 / range, range)(random_));
+                pitch * std::uniform_real_distribution<float>(1 / range, range)(random_), pan);
 }
 
 void Game::utter(int kind) {

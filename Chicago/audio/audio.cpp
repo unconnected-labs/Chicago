@@ -72,7 +72,7 @@ struct Audio::Speaker {
     }
 };
 
-void Audio::speaker_push(std::uint64_t who, const std::int16_t* samples, std::size_t count, float gain) {
+void Audio::speaker_push(std::uint64_t who, const std::int16_t* samples, std::size_t count, float gain, float pan) {
     if (!system_) return;
     std::unique_ptr<Speaker>& s = speakers_[who];
     if (!s) {
@@ -92,7 +92,7 @@ void Audio::speaker_push(std::uint64_t who, const std::int16_t* samples, std::si
         else
             ok(FMOD_System_PlaySound(system_, s->sound, buses_[kMaster], 0, &s->channel), "playSound (voice)");
     }
-    if (s->channel) FMOD_Channel_SetVolume(s->channel, gain);
+    if (s->channel) FMOD_Channel_SetVolume(s->channel, gain), FMOD_Channel_SetPan(s->channel, pan);
     const std::lock_guard<std::mutex> hold(s->lock);
     for (std::size_t i = 0; i < count; ++i) {
         s->ring[(s->head + s->held) % Speaker::kSize] = samples[i];
@@ -173,17 +173,18 @@ void Audio::set_bus(Bus bus, float linear) {
     if (buses_[bus]) FMOD_ChannelGroup_SetVolume(buses_[bus], linear);
 }
 
-FMOD_CHANNEL* Audio::start(FMOD_SOUND* sound, float volume_db, Bus bus, float pitch) {
+FMOD_CHANNEL* Audio::start(FMOD_SOUND* sound, float volume_db, Bus bus, float pitch, float pan) {
     FMOD_CHANNEL* channel = nullptr;
     if (!sound || !ok(FMOD_System_PlaySound(system_, sound, buses_[bus], true, &channel), "playSound")) return nullptr;
     FMOD_Channel_SetVolume(channel, std::pow(10.0f, volume_db / 20.0f));
+    if (pan != 0) FMOD_Channel_SetPan(channel, pan);
     float frequency = 0;
     if (pitch != 1 && FMOD_Channel_GetFrequency(channel, &frequency) == FMOD_OK) FMOD_Channel_SetFrequency(channel, frequency * pitch);
     FMOD_Channel_SetPaused(channel, false);
     return channel;
 }
 
-void Audio::loop(int sound, float volume_db, bool on, float pitch, Bus bus) {
+void Audio::loop(int sound, float volume_db, bool on, float pitch, Bus bus, float pan) {
     auto found = loops_.find(sound);
     if (on && found == loops_.end() && sound >= 0 && sound < int(sounds_.size()))
         loops_[sound] = start(sounds_[sound], volume_db, bus);
@@ -193,13 +194,14 @@ void Audio::loop(int sound, float volume_db, bool on, float pitch, Bus bus) {
     }
     if (const auto playing = loops_.find(sound); playing != loops_.end() && playing->second) {
         FMOD_Channel_SetVolume(playing->second, std::pow(10.0f, volume_db / 20));
+        FMOD_Channel_SetPan(playing->second, pan);
         float rate = 0;
         if (FMOD_Sound_GetDefaults(sounds_[sound], &rate, nullptr) == FMOD_OK) FMOD_Channel_SetFrequency(playing->second, rate * pitch);
     }
 }
 
-void Audio::play(int sound, float volume_db, Bus bus, float pitch) {
-    if (sound >= 0 && sound < int(sounds_.size())) start(sounds_[sound], volume_db, bus, pitch);
+void Audio::play(int sound, float volume_db, Bus bus, float pitch, float pan) {
+    if (sound >= 0 && sound < int(sounds_.size())) start(sounds_[sound], volume_db, bus, pitch, pan);
 }
 
 float Audio::position(int voice) const {
@@ -213,9 +215,9 @@ float Audio::position(int voice) const {
     return float(at) / 1000;
 }
 
-void Audio::play_part(int sound, float from, float seconds, float volume_db, Bus bus, int voice, float pitch) {
+void Audio::play_part(int sound, float from, float seconds, float volume_db, Bus bus, int voice, float pitch, float pan) {
     if (sound < 0 || sound >= int(sounds_.size())) return;
-    FMOD_CHANNEL* channel = start(sounds_[sound], volume_db, bus, pitch);
+    FMOD_CHANNEL* channel = start(sounds_[sound], volume_db, bus, pitch, pan);
     if (!channel) return;
     if (voice >= 0) {
         if (const auto old = parts_.find(voice); old != parts_.end()) FMOD_Channel_Stop(old->second);
@@ -285,7 +287,7 @@ int Audio::load_voice(const std::string& original) {
     return int(voices_.size()) - 1;
 }
 
-void Audio::say(int id, float multiplier, float pitch, Bus bus, float cutoff) {
+void Audio::say(int id, float multiplier, float pitch, Bus bus, float cutoff, float pan) {
     std::erase_if(spoken_, [](const auto& s) {
         FMOD_BOOL playing = false;
         if (s.second && FMOD_Channel_IsPlaying(s.second, &playing) == FMOD_OK && playing) return false;
@@ -308,7 +310,7 @@ void Audio::say(int id, float multiplier, float pitch, Bus bus, float cutoff) {
                                  &sound),
             "createSound"))
         return;
-    spoken_.emplace_back(sound, start(sound, 0, bus, pitch));
+    spoken_.emplace_back(sound, start(sound, 0, bus, pitch, pan));
 }
 
 void Audio::suspend(bool on) {

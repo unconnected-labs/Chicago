@@ -26,12 +26,14 @@ public:
     Audio& operator=(const Audio&) = delete;
 
     int load(const std::string& path, bool looping = false);  // -1 on failure
-    void loop(int sound, float volume_db, bool on, float pitch = 1, Bus bus = kSfx);  // starts or stops a looping sound
+    // pan: -1 is all left, 1 all right, 0 in the middle
+    void loop(int sound, float volume_db, bool on, float pitch = 1, Bus bus = kSfx, float pan = 0);  // starts or stops a looping sound
     void set_music(const std::string& path);  // streamed, looping
-    void play(int sound, float volume_db, Bus bus = kSfx, float pitch = 1);
+    void play(int sound, float volume_db, Bus bus = kSfx, float pitch = 1, float pan = 0);
     void set_bus(Bus bus, float linear);
     // just the stretch of a sound from `from` lasting `seconds`
-    void play_part(int sound, float from, float seconds, float volume_db, Bus bus, int voice = -1, float pitch = 1);
+    void play_part(int sound, float from, float seconds, float volume_db, Bus bus, int voice = -1, float pitch = 1,
+                   float pan = 0);
     // how far into its soud a voice is, in seconds
     float position(int voice) const;
     void play_music(float volume_db);
@@ -46,14 +48,14 @@ public:
     // the speaker is
     int load_voice(const std::string& path);  // -1 on failure
     // voice chat: 48 kHz mono as it arrives, one stream a speaker
-    void speaker_push(std::uint64_t who, const std::int16_t* samples, std::size_t count, float gain);
+    void speaker_push(std::uint64_t who, const std::int16_t* samples, std::size_t count, float gain, float pan = 0);
     void speaker_drop(std::uint64_t who);
     void speakers_clear();
     // on master and cut at 5 kHz like voice_audio.tscn, unless told otherwise
-    void say(int voice, float multiplier, float pitch, Bus bus = kMaster, float cutoff = 5000);
+    void say(int voice, float multiplier, float pitch, Bus bus = kMaster, float cutoff = 5000, float pan = 0);
 
 private:
-    FMOD_CHANNEL* start(FMOD_SOUND* sound, float volume_db, Bus bus, float pitch = 1);
+    FMOD_CHANNEL* start(FMOD_SOUND* sound, float volume_db, Bus bus, float pitch = 1, float pan = 0);
     std::map<int, FMOD_CHANNEL*> loops_, parts_;
     std::map<std::pair<std::string, bool>, int> loaded_;
 

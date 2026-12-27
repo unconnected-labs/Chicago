@@ -43,11 +43,11 @@ void Game::step_world() {
         const float fade = std::max(1 - far / 250, 0.001f);
         const float db = std::min(20 * std::log10((land ? 10.0f : 5.0f) / far), land ? -8.0f : -14.0f) +
                          20 * std::log10(fade);
-        audio_.play(sounds_[land ? sfxMeteor : sfxMeteorFly], db, Audio::kSfx, doppler(s.at, {}));
+        audio_.play(sounds_[land ? sfxMeteor : sfxMeteorFly], db, Audio::kSfx, doppler(s.at, {}), pan(s.at));
     }
 
     // raincloud.tscn's player, 13 under the cloud: unit_size 50, never over 3 dB
-    float loudest = -80;
+    float loudest = -80, side = 0;
     for (const Spot& s : spots_in(spots_, zone_)) {
         const bool tiny = s.kind == SpotKind::TinyCloud;
         if (s.kind != SpotKind::Cloud && !tiny) continue;
@@ -55,9 +55,9 @@ void Game::step_world() {
         const int grown = std::max(std::min(s.age, s.age + s.life - (tiny ? 300 : 1000)), 0);
         const float db = std::min(3.0f, -80 * std::pow(0.99f, float(grown)) + 20 * std::log10(50 / far)) +
                          20 * std::log10(std::max(1 - far / (tiny ? 60.0f : 120.0f), 0.001f));
-        loudest = std::max(loudest, db);
+        if (db > loudest) loudest = db, side = pan(s.at);
     }
-    audio_.loop(sounds_[sfxRain], loudest, loudest > -60);
+    audio_.loop(sounds_[sfxRain], loudest, loudest > -60, 1, Audio::kSfx, side);
     // game_worldenv.gd: under a cloud the day closes in, a hundredth a tick
     rain_mix_ += ((in_rain() ? 1.0f : 0.0f) - rain_mix_) * 0.01f;
 

@@ -234,12 +234,13 @@ void Game::draw_props(std::vector<Quad>& out) {
 
 // the campfire crackles (unit_size 1.5, 40 away at most)
 void Game::step_prop_noise() {
-    float loudest = -80;
+    float loudest = -80, side = 0;
     for (const Placed* one : props_here()) {
         const Placed& p = *one;
         const float far = std::max(length(p.at + Vec3{0, 0.47f, 0} - eye_), 0.1f);
         if (p.code == "campfire" && far < 40 && !doused(p.at))
-            loudest = std::max(loudest, std::min(1.0f, 20 * std::log10(1.5f / far)) + 20 * std::log10(1 - far / 40));
+            if (const float db = std::min(1.0f, 20 * std::log10(1.5f / far)) + 20 * std::log10(1 - far / 40); db > loudest)
+                loudest = db, side = pan(p.at);
         if (p.code != "whoopie") continue;
         auto step_on = [&](std::uint64_t who, Vec3 at) {
             const Vec3 feet = at - Vec3{0, kFeet, 0};
@@ -250,14 +251,14 @@ void Game::step_prop_noise() {
             } else if (sat_on_.insert(key).second) {
                 const float away = std::max(length(p.at - eye_), 0.1f);
                 audio_.play(fart_sound_, std::min(-6.0f, 20 * std::log10(2.2f / away)), Audio::kSfx,
-                            std::uniform_real_distribution<float>(1 / 1.2f, 1.2f)(random_));
+                            std::uniform_real_distribution<float>(1 / 1.2f, 1.2f)(random_), pan(p.at));
             }
         };
         step_on(0, body_.position);
         for (const auto& [id, r] : others_)
             if (r.placed && r.zone == zone_) step_on(id, r.position);
     }
-    audio_.loop(campfire_sound_, loudest, loudest > -60);
+    audio_.loop(campfire_sound_, loudest, loudest > -60, 1, Audio::kSfx, side);
 }
 
 // prop_campfire.tscn: three flames wobbling (their shader is a shear that swings)

@@ -30,7 +30,7 @@ public:
     int played() const { return played_; }
     std::string recent() const;
     // someone else's note, on voices of thier own
-    void hear(unsigned code, int voice, float volume_db, float pitch);
+    void hear(unsigned code, int voice, float volume_db, float pitch, float pan);
     void draw(std::vector<Quad>& out, float scale);
 
 private:

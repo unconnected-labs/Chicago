@@ -312,7 +312,7 @@ void Game::step() {
         if (far >= 70) continue;
         const float db = std::min(-13.0f, 0.3f + 20 * std::log10(2.4f / far));
         audio_.say(voice_[std::size_t(letter - 'A')], std::pow(10.0f, db / 20) * (1 - far / 70),
-                   std::clamp(at, 0.5f, 2.0f));
+                   std::clamp(at, 0.5f, 2.0f), Audio::kMaster, 5000, who ? pan(from) : 0.0f);
     }
     step_voice();
     input_.talk = speech_->mouth(0);
@@ -406,7 +406,7 @@ void Game::step() {
         const Vec3 middle{-295.243f, 4.438f, -399.407f};
         const float far = std::max(length(eye_ - middle), 0.1f), left = 1 - far / 70;
         audio_.loop(void_sound_, std::min(5.0f, 12 + 20 * std::log10(50 / far)) + 20 * std::log10(std::max(left, 0.001f)),
-                    zone_ == "void_zone" && left > 0);
+                    zone_ == "void_zone" && left > 0, 1, Audio::kSfx, pan(middle));
     }
     audio_.loop(slide_sound_, heard(12, 1), diving_ && body_.on_floor && !paused_);
     if (const int cue = bait_->step()) sound(cue > 0 ? sfxBoxOpen : sfxBoxClose, 0);
