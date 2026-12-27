@@ -386,11 +386,11 @@ int run(int argc, char** argv) {
     // loading_menu.gd: who we are asking, how often we have had to
     std::optional<std::pair<std::string, std::string>> joining;  // target, code
     int attempts = 0;
-    float connected_at = -1, created_at = -1;
+    float asked_at = -1, created_at = -1;
     bool to_load = false;  // the scren is still fading in
     auto load_into = [&](const std::string& what) {
         to_load = true;
-        connected_at = created_at = -1;
+        asked_at = created_at = -1;
         scenes.start([&, what] { if (to_load) loading.show(what); }, 0.3f, true, false);
     };
     auto give_up = [&](const std::string& why) {
@@ -646,7 +646,7 @@ int run(int argc, char** argv) {
             attempts = 0;
             ask_in();
             lobby.close();
-            load_into("asking to join lobby");
+            load_into("connecting to world");
         }
         if (lobby.take_cancel() && !session.connected()) session.leave();
         // captures are nobodys business
@@ -657,6 +657,7 @@ int run(int argc, char** argv) {
                 if (!joining) audio.play(let_in, -4, Audio::kSfx);  // else as the screen says so
             } else if (event.type == NetEvent::Failed && event.id == 1 && joining) {
                 ++attempts;  // nobody picked up: again, until CANCEL
+                asked_at = -1;
                 ask_in();
             } else if (event.type == NetEvent::Failed) {
                 audio.play(turned_away, -4, Audio::kSfx);
@@ -674,16 +675,16 @@ int run(int argc, char** argv) {
         // two seconds on the loading screen, then into the world
         if (loading.shown() && created_at < 0) {
             const float t = loading.time();
-            // the host's yes: the jingle, with the screen's next words
-            if (joining && connected_at < 0 && t >= 1 && arrived) connected_at = t, audio.play(let_in, -4, Audio::kSfx);
-            if (arrived && (!joining || (connected_at >= 0 && t - connected_at >= 1))) {
+            if (joining && asked_at < 0 && t >= 1 && (session.reached() || arrived)) asked_at = t;
+            if (arrived && (!joining || (asked_at >= 0 && t - asked_at >= 1))) {
                 created_at = t;
                 loading.label("creating world");
-            } else if (joining && connected_at >= 0) {
-                loading.label("connecting to world");
+                if (joining) audio.play(let_in, -4, Audio::kSfx);  // the host's yes
+            } else if (joining && asked_at >= 0) {
+                loading.label("asking to join lobby");
             } else if (joining) {
-                loading.label(attempts > 0 ? "asking to join lobby (attempt " + std::to_string(attempts + 1) + ")"
-                                           : "asking to join lobby");
+                loading.label(attempts > 0 ? "connecting to world (attempt " + std::to_string(attempts + 1) + ")"
+                                           : "connecting to world");
             }
         }
         if (loading.shown() && arrived && created_at >= 0 && loading.time() - created_at > 2 && !scenes.busy())

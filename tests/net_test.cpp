@@ -58,6 +58,7 @@ int main() {
     ann.session.join(address, "", "Ann", cosmetics);
     pump({&host, &ann}, [&] { return ann.find(NetEvent::PlayerJoined) && host.find(NetEvent::PlayerJoined); });
     CHECK(ann.find(NetEvent::Joined) && ann.session.code() == host.session.code());
+    CHECK(ann.session.reached());
     CHECK(ann.session.config().cap == 2);  // the host's limit, not the default
     CHECK(ann.find(NetEvent::PlayerJoined)->player.name == "Host");
     CHECK(ann.find(NetEvent::PlayerJoined)->already);  // no notice for who was there

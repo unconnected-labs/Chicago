@@ -139,6 +139,7 @@ public:
     double world_seconds() const { return world_seconds_; }
     void set_world_seconds(double seconds) { world_seconds_ = seconds; }
     bool dedicated() const { return dedicated_; }
+    bool reached() const { return host_id_ != 0; }  // a host picked up, in or not
     int time_of_day() const { return config_.time; }  // LobbyConfig::time
     bool scary() const { return config_.scary; }
     void set_scary(bool on) { config_.scary = on; }  // the operator's, sent with the world
