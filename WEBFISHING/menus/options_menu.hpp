@@ -51,6 +51,8 @@ public:
 private:
     bool thumbs_ = false;
     int choices_of(int choice) const;
+    std::string label_of(int choice, int item) const;
+    std::vector<std::string> mics_{""};  // "" first: the default
     static constexpr int kTabs = 3;
     enum class Kind { None, Tab, Close, Reset, Apply, Dropdown, Item, Slider, Key, Scrollbar, Deny, Confirm, Name };
     struct Hit {

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <string>
 #include <vector>
 
 struct SDL_AudioStream;
@@ -34,6 +35,10 @@ public:
     VoiceChat(const VoiceChat&) = delete;
     VoiceChat& operator=(const VoiceChat&) = delete;
 
+    // the microphones plugged in, by name
+    static std::vector<std::string> microphones();
+    // which of them to listen to, "" or one thats gone: the systems default
+    void use(const std::string& name);
     // the microphone is opened when first wanted and shut when voice is off
     void open();
     void close();
@@ -69,6 +74,7 @@ private:
     int retry_ = 0;
     Syllables mine_;
     int beat_ = 0, gate_ = 0;  // gate: frames left of the open mic staying open
+    std::string name_;
     void device();
 };
 

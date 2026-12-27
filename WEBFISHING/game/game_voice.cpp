@@ -33,6 +33,7 @@ void Game::step_voice() {
         talk_.clear();
         return;
     }
+    talk_.use(options_.mic);
     const bool open_mic = options_.choice[kVoiceMode] == 1;
     const bool held_down = !typing_ && !paused_ && (held("chicago_talk") || (touch_ && touch_->talking()));
     if (voice_muted_) {

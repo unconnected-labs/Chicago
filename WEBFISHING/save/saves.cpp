@@ -408,6 +408,7 @@ Options options_from(const Variant& d) {
     if (const V* res = d.find("res"); res && res->type() == V::kVector2)
         for (int i = 0; i < int(kResolutions.size()); ++i)
             if (kResolutions[i].w == int(res->x()) && kResolutions[i].h == int(res->y())) o.choice[kResolution] = i;
+    if (const V* mic = d.find("microphone")) o.mic = mic->as_string();
     for (const auto& [choice, key] : kPlainChoices) {
         const int limit = choice == kFullscreen ? 3
                           : choice == kViewDistance || choice == kPixel || choice == kInvert ? 4 : 2;
@@ -446,6 +447,7 @@ void options_into(const Options& o, Variant& d) {
     for (int i = 0; i < kKeyCount; ++i)
         if (o.keys[i] != bindings()[i].key) binds.items().push_back(V::array({bindings()[i].action, o.keys[i]}));
     d.set("key_rebindings", std::move(binds));
+    d.set("microphone", V(o.mic));
     for (const auto& [choice, key] : kPlainChoices) d.set(key, o.choice[choice]);
 }
 

@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstdint>
 
+#include "audio/voice.hpp"
+
 namespace chicago {
 namespace {
 
@@ -58,6 +60,8 @@ const ChoiceText& choice_text(int choice) {
         {"Discord Status: ", {"Hidden", "Shown"}, "Discord Status",
          "Shows on your Discord profile that you are playing, and whether you are at the menu, fishing, or fishing in the "
          "rain. Hidden, the game never talks to Discord."},
+        {"Microphone: ", {}, "Microphone",  // its items are whats plugged in
+         "The microphone voice chat listens to. Default follows your system's choice."},
     }};
     return all[choice];
 }
@@ -138,12 +142,18 @@ void OptionsMenu::resize(float scale, float pixels_w, float pixels_h) {
 // _set_selections_to_save: unapplied choices are dropped
 void OptionsMenu::select_saved() {
     selected_ = saved_;
+    const auto mic = std::find(mics_.begin(), mics_.end(), saved_.mic);
+    selected_.choice[kMicrophone] = mic == mics_.end() ? 0 : int(mic - mics_.begin());
     for (int i = 0; i < kKeyCount; ++i)
         if (saved_.keys[i] != bindings()[i].key) remap_.queued[i] = saved_.keys[i];
     remap_.apply();
 }
 
 void OptionsMenu::open() {
+    // whats plugged in right now, and the saved one even if its not, so applying keeps it
+    mics_ = {""};
+    for (const std::string& name : VoiceChat::microphones()) mics_.push_back(name);
+    if (std::find(mics_.begin(), mics_.end(), saved_.mic) == mics_.end()) mics_.push_back(saved_.mic);
     select_saved();
     open_ = true;
     tab_ = 0;
@@ -151,7 +161,26 @@ void OptionsMenu::open() {
     hovered_ = pressed_ = {};
 }
 
-int OptionsMenu::choices_of(int choice) const { return thumbs_ && choice == kFpsLimit ? 2 : item_count(choice); }
+int OptionsMenu::choices_of(int choice) const {
+    if (choice == kMicrophone) return int(mics_.size());
+    return thumbs_ && choice == kFpsLimit ? 2 : item_count(choice);
+}
+
+std::string OptionsMenu::label_of(int choice, int item) const {
+    if (choice != kMicrophone) return item_text(choice, item);
+    std::string name = item >= 0 && item < int(mics_.size()) ? mics_[std::size_t(item)] : "";
+    if (name.empty()) return "Default";
+    // device names run long, cut to what the button holds
+    const Layout l = layout();
+    for (const Line& line : l.lines)
+        if (line.type == Row::Choice && line.id == kMicrophone && font_) {
+            const float room = control_rect(l, line).w - 24;
+            if (font_->width(name) <= room) break;
+            while (!name.empty() && font_->width(name + "...") > room) name.pop_back();
+            name += "...";
+        }
+    return name;
+}
 
 OptionsMenu::Layout OptionsMenu::layout() const {
     Layout l;
@@ -177,7 +206,12 @@ OptionsMenu::Layout OptionsMenu::layout() const {
         add(Row::Heading, 0, row);
         for (int s = kMainVolume; s <= kInstrumentVolume; ++s) add(Row::Slider, s, slider_row);
         add(Row::Gap, 0, 16);
-        for (int c = kVoice; c <= kVoiceReach; ++c) add(Row::Choice, c, row);
+        for (int c = kVoice; c <= kVoiceReach; ++c) {
+            add(Row::Choice, c, row);
+#ifndef __ANDROID__
+            if (c == kVoiceMode) add(Row::Choice, kMicrophone, row);
+#endif
+        }
         add(Row::Slider, kVoiceVolume, slider_row);
         add(Row::Gap, 0, 16);
         add(Row::Heading, 1, row);
@@ -486,6 +520,7 @@ void OptionsMenu::apply(bool denied) {
     saved_.slider = selected_.slider;
     if (denied) saved_.choice[kResolution] = old_resolution_;
     saved_.keys = remap_.set;
+    saved_.mic = mics_[std::size_t(std::clamp(selected_.choice[kMicrophone], 0, int(mics_.size()) - 1))];
     on_apply_();
 }
 
@@ -544,7 +579,7 @@ void OptionsMenu::draw(std::vector<Quad>& out) {
                 const Rect c = control_rect(l, line);
                 const Hit me{Kind::Dropdown, line.id};
                 button(out, c, me, "");
-                text(out, *font_, item_text(line.id, thumbs_ && line.id == kFpsLimit && selected_.choice[line.id] > 1 ? 0
+                text(out, *font_, label_of(line.id, thumbs_ && line.id == kFpsLimit && selected_.choice[line.id] > 1 ? 0
                                         : selected_.choice[line.id]), c.x, c.y, kCream);
                 out.push_back(box_quad(arrow_, {c.x + c.w - 14, c.y + std::floor((c.h - 12) / 2), 12, 12}, scale_));
                 out.back().smooth = true;
@@ -620,7 +655,7 @@ void OptionsMenu::draw(std::vector<Quad>& out) {
             const Rect item = item_rect(l, i);
             if (hovered_ == Hit{Kind::Item, i})
                 out.push_back(box_quad({item.x - 2, item.y - 2, item.w + 4, item.h + 2}, scale_, kOlive, 16));
-            text(out, *font_, item_text(dropdown_, i), item.x + 4, item.y + 3, kCream);
+            text(out, *font_, label_of(dropdown_, i), item.x + 4, item.y + 3, kCream);
         }
     }
 

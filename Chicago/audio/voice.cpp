@@ -62,6 +62,26 @@ void VoiceChat::DecoderDeleter::operator()(OpusDecoder* d) const { opus_decoder_
 
 bool VoiceChat::loud(const std::int16_t* samples, int count) { return level(samples, count) > 0.008f; }  // -42 dB
 
+std::vector<std::string> VoiceChat::microphones() {
+    std::vector<std::string> out;
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) return out;
+    int count = 0;
+    SDL_AudioDeviceID* ids = SDL_GetAudioRecordingDevices(&count);
+    for (int i = 0; i < count; ++i)
+        if (const char* name = SDL_GetAudioDeviceName(ids[i]); name && *name) out.emplace_back(name);
+    SDL_free(ids);
+    return out;
+}
+
+void VoiceChat::use(const std::string& name) {
+    if (name == name_) return;
+    name_ = name;
+    if (stream_) SDL_DestroyAudioStream(stream_);
+    stream_ = nullptr;
+    asked_ = false;  // look again right away
+    waiting_.clear();
+}
+
 void VoiceChat::open() {
     wanted_ = true;
     device();
@@ -89,7 +109,15 @@ void VoiceChat::device() {
     if (mics == 0) return SDL_Log("voice: no microphone");
 #endif
     const SDL_AudioSpec spec{SDL_AUDIO_S16, 1, kRate};
-    stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &spec, nullptr, nullptr);
+    SDL_AudioDeviceID chosen = SDL_AUDIO_DEVICE_DEFAULT_RECORDING;
+    if (!name_.empty()) {
+        int count = 0;
+        SDL_AudioDeviceID* ids = SDL_GetAudioRecordingDevices(&count);
+        for (int i = 0; i < count; ++i)
+            if (const char* name = SDL_GetAudioDeviceName(ids[i]); name && name_ == name) chosen = ids[i];
+        SDL_free(ids);
+    }
+    stream_ = SDL_OpenAudioDeviceStream(chosen, &spec, nullptr, nullptr);
     if (!stream_) return SDL_Log("voice: no microphone: %s", SDL_GetError());
     SDL_ResumeAudioStreamDevice(stream_);
 }
