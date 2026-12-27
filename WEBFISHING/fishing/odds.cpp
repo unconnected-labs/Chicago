@@ -139,7 +139,7 @@ bool unpack_fish(const Variant& v, Catch& out) {
 Variant pack_bite(const Bite& b) {
     return Variant::dictionary({{"f", pack_fish(b.fish)}, {"b", std::int64_t(b.baits)}, {"t", std::int64_t(b.twice)},
                                 {"c", std::int64_t(b.cloud)}, {"l", double(b.lucky)}, {"k", double(b.luck)},
-                                {"g", std::int64_t(b.bag)}, {"q", std::int64_t(b.bag_quality)}});
+                                {"g", std::int64_t(b.bag)}, {"q", std::int64_t(b.bag_quality)}, {"s", std::int64_t(b.stars)}});
 }
 
 bool unpack_bite(const Variant& v, Bite& out) {
@@ -148,6 +148,7 @@ bool unpack_bite(const Variant& v, Bite& out) {
     out.baits = std::clamp(int(number(v, "b")), 0, 3);
     out.twice = number(v, "t") != 0;
     out.cloud = number(v, "c") != 0;
+    if (const Variant* seed = v.find("s")) out.stars = std::uint32_t(seed->as_int());
     out.lucky = std::clamp(number(v, "l"), 0.0f, 1.0f);
     out.luck = std::clamp(number(v, "k"), 0.0f, 1.0f);
     out.bag = std::clamp(int(number(v, "g")), 0, 29);

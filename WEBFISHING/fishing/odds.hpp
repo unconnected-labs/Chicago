@@ -24,6 +24,7 @@ struct Bite {
     bool twice = false, cloud = false;
     float lucky = 0, luck = 0;  // 0..1, for the money lures and drinks
     int bag = 0, bag_quality = 0;  // a bonus coin bag from rod luck, its size. 0 is none
+    std::uint32_t stars = 0;       // challenge lure: when and where the stars come
 };
 
 struct TicketSpot { int number = 0, prize = 0; };

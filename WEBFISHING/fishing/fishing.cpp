@@ -257,6 +257,14 @@ std::vector<std::string> quest_event(Variant& player, const std::string& event) 
     return done;
 }
 
+bool catch_counts(const std::string& a, const std::string& goal, const GameData::Item& item, const Catch& fish) {
+    const float ratio = fish.size / item.average_size;
+    return (a == "catch" && goal == fish.id) || (a == "catch_type" && goal == item.loot_table) ||
+           (a == "catch_small" && ratio >= 0.1f && ratio < 0.5f) || (a == "catch_big" && ratio >= 2.25f) ||
+           (a == "catch_treasure" && fish.id == "treasure_chest") || (a == "catch_hightier" && item.tier == 2) ||
+           (a == "catch_rain" && fish.rain) || a == "catch_any" || (a == "catch_shiny" && fish.quality >= 1);
+}
+
 namespace {
 
 // _quest_progress for one landed fish
@@ -264,17 +272,11 @@ std::vector<std::string> quest_progress(Variant& player, const GameData::Item& i
     std::vector<std::string> done;
     Variant* quests = player.find("quests");
     if (!quests) return done;
-    const float ratio = fish.size / item.average_size;
     for (auto& [key, q] : quests->pairs()) {
         const Variant *action = q.find("action"), *goal_id = q.find("goal_id");
         if (!action) continue;
         const std::string a = action->as_string(), goal = goal_id ? goal_id->as_string() : "";
-        const bool counts = (a == "catch" && goal == fish.id) || (a == "catch_type" && goal == item.loot_table) ||
-                            (a == "catch_small" && ratio >= 0.1f && ratio < 0.5f) ||
-                            (a == "catch_big" && ratio >= 2.25f) || (a == "catch_treasure" && fish.id == "treasure_chest") ||
-                            (a == "catch_hightier" && item.tier == 2) || (a == "catch_rain" && fish.rain) || a == "catch_any" ||
-                            (a == "catch_shiny" && fish.quality >= 1);
-        if (!counts) continue;
+        if (!catch_counts(a, goal, item, fish)) continue;
         if (advance(player, q)) done.push_back(q.find("title") ? q.find("title")->as_string() : "");
     }
     return done;
@@ -388,7 +390,23 @@ int star_worth(const GameData& game, const std::string& id, int quality) {
     return int(std::ceil(value * 0.04));
 }
 
-void Reel::challenge() { star_wait_ = int(random_() % 120) + 60; }
+void Reel::challenge(std::uint32_t seed) {
+    star_random_.seed(seed);
+    star_wait_ = int(star_random_() % 120) + 60;
+}
+
+// the same draws as step(), so the server knows what has turned up
+int stars_by(std::uint32_t seed, int frames) {
+    std::mt19937 random(seed);
+    int at = int(random() % 120) + 60, n = 0;
+    while (at <= frames && n < 20) {
+        ++n;
+        const int wait = int(random() % 180) + 60;
+        random();  // where it sits
+        at += wait;
+    }
+    return n;
+}
 
 bool Reel::pop(int id) {
     return std::erase_if(stars_, [&](const Star& s) { return s.id == id; }) > 0;
@@ -444,8 +462,8 @@ void Reel::step(bool held, bool clicked) {
         if (--s.left <= 0) penalty_ += 18;
     std::erase_if(stars_, [](const Star& s) { return s.left <= 0; });
     if (star_wait_ > 0 && --star_wait_ == 0) {
-        star_wait_ = int(random_() % 180) + 60;
-        stars_.push_back({++next_star_, int(random_() % 9), 120});
+        star_wait_ = int(star_random_() % 180) + 60;
+        stars_.push_back({++next_star_, int(star_random_() % 9), 120});
     }
     if (penalty_ > 0) --penalty_, bad_ += 20.0f / 18;
     bad_ += bad_speed_;

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "core/variant.hpp"
+#include "fishing/fishing.hpp"
 #include "save/game_data.hpp"
 
 namespace chicago {
@@ -47,6 +48,9 @@ public:
     bool has_lure_effect(const std::string& effect) const;
     int rod_chance() const { return rod_chance_; }
     int rod_luck() const { return rod_luck_; }
+    // smth we saw them do, toward their quests
+    void did(const std::string& action, int times = 1);
+    void caught(const GameData& game, const Catch& fish, bool dark);
     int buddy_level() const { return buddy_level_; }
     // one off the hook. nothing left, nothing bites
     void use_bait(const std::string& id);
@@ -62,7 +66,7 @@ private:
     struct Item { std::string id; double size = 1; std::int64_t quality = 0, count = 1; bool here = true, used = false; std::int64_t swigs = 0; };  // swigs: drunk, not gone yet
     // turned up with no explanation yet, to be payed for by the money in the same report
     struct Owed { std::int64_t ref, count; };
-    struct Quest { std::int64_t tier = 0; std::string title; };
+    struct Quest { std::int64_t tier = 0; std::string title; std::int64_t progress = 0; };
     struct Stock { std::int64_t left = 0, said = 0; };  // said: what their save had last
     void add_xp(std::int64_t amount);
     bool take_grant(const Item& item);
@@ -76,8 +80,6 @@ private:
     int rod_chance_ = 0, rod_luck_ = 0, buddy_level_ = 0;
     std::map<std::string, Stock> stock_;
     std::int64_t max_bait_ = 5, level_ = 1, xp_ = 0;
-    std::set<std::pair<std::string, std::int64_t>> paid_;  // quest title and tier, payed once
-    std::map<std::string, int> paid_times_;
     std::map<std::int64_t, Quest> quests_;
     std::int64_t money_ = 0, reported_ = 0, budget_ = 0;
     int passes_ = 0;  // cosmetics a chest or ring box may give

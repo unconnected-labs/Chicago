@@ -149,7 +149,7 @@ void Game::pop_star(float x, float y) {
     const Variant* money = player.find("money");
     player.set("money", Variant(std::int64_t((money ? money->as_int() : 0) + worth)));
     notify("Got $" + std::to_string(worth) + "!");
-    session_.send_star();  // ahead of the wallet, so the money adds up
+    session_.send_star(id);  // ahead of the wallet, so the money adds up
 }
 
 // keeps the host up to date about our bobber
@@ -260,7 +260,7 @@ void Game::fish() {
             const float speed = reel_speed();
             reel_.emplace(catch_.difficulty, damage, random_, speed, lure_ == "patient");
             reel_->set_autoclick(options_.choice[kAutoclick] == 1);
-            if (lure_ == "challenge") reel_->challenge();
+            if (lure_ == "challenge") reel_->challenge(remote() ? bite_.stars : std::uint32_t(random_()));
         }
         state_ = State::Reeling;
         reel_screen_->start(catch_.quality, star_worth(saves_.game(), catch_.id, catch_.quality));

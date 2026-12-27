@@ -188,12 +188,14 @@ void Referee::run() {
         const Level& at = *moving[i].second;
         for (const MoveInput& in : p.queued) {
             if (p.drowned) break;  // held under until they come back
-            step_move(at, p.mover, in);
+            if (step_move(at, p.mover, in).bounced >= 0) ++p.bounces;
             if (safe_ground(at, p.mover)) p.mover.safe = p.mover.body.position;
             p.drowned = drowned(at, p.mover);
         }
         p.queued.clear();
     });
+    for (auto& [p, at] : moving)
+        if (p->bounces > 0) p->ledger.did("bounce", std::exchange(p->bounces, 0));
 }
 
 void Referee::respawn(std::uint64_t id) {
@@ -329,13 +331,18 @@ const GameData* Referee::data() {
     return data_ ? &*data_ : nullptr;
 }
 
-void Referee::star(std::uint64_t id) {
+void Referee::threw(std::uint64_t id, int punches) {
+    if (const auto found = players_.find(id); found != players_.end()) found->second.ledger.did("punch", punches);
+}
+
+void Referee::star(std::uint64_t id, int star) {
     const auto found = players_.find(id);
     if (found == players_.end()) return;
     Player& p = found->second;
-    // they turn up a second apart at best, and no fight lasts 20 of them
-    if (p.star_worth <= 0 || p.stars >= 20 || float(p.stars) >= p.star_time) return;
-    ++p.stars;
+    // only one that has turned up by now, and only once. the half second is for jitter
+    if (p.star_worth <= 0 || p.star_time > 90) return;
+    if (star < 1 || star > stars_by(p.star_seed, int(p.star_time * 60) + 30) || (p.stars_paid & (1u << star))) return;
+    p.stars_paid |= 1u << star;
     p.ledger.grant_money(p.star_worth);
 }
 
@@ -346,6 +353,7 @@ void Referee::line(std::uint64_t id, const Variant& message) {
     const Variant *at = message.find("a"), *bait = message.find("b"), *lure = message.find("l");
     if (!at || at->type() != Variant::kVector3 || !bait || !lure || p.zone.empty()) {
         p.fishing = false;
+        p.star_worth = 0;  // the line is in, the fight is over
         return;
     }
     const Vec3 bobber{at->x(), at->y(), at->z()};
@@ -401,9 +409,12 @@ std::vector<std::pair<std::uint64_t, Variant>> Referee::fish(float dt, const std
         for (int i = 0; i < (bite.twice ? 2 : 1); ++i)
             p.ledger.grant_catch(*game, bite.fish.id, bite.fish.size, bite.fish.quality, bite.fish.xp);
         for (int i = 0; i < bite.baits; ++i) p.ledger.use_bait(p.rig.bait);
+        const bool outside = p.zone == "main_zone" || p.zone == "tutorial_zone" || p.zone.starts_with("island_");
+        for (int i = 0; i < (bite.twice ? 2 : 1); ++i) p.ledger.caught(*game, bite.fish, dark_ && outside);
         // stars get payed for as they're popped (star())
         p.star_worth = p.rig.lure == "challenge" ? star_worth(*game, bite.fish.id, bite.fish.quality) : 0;
-        p.stars = 0, p.star_time = 0;
+        p.stars_paid = 0, p.star_time = 0;
+        bite.stars = p.star_seed = std::uint32_t(random_());
         if (bite.bag > 0) p.ledger.grant_item("luck_moneybag", float(bite.bag), bite.bag_quality);
         out.emplace_back(id, Variant::dictionary({{"type", "bite"}, {"d", pack_bite(bite)}}));
     }
@@ -439,6 +450,7 @@ std::optional<Variant> Referee::roll(std::uint64_t id, const Variant& ask, const
         const std::string loot = roll_loot(*game, "metal", random_);
         if (const auto item = game->items.find(loot); item != game->items.end())
             p.ledger.grant_item(loot, item->second.average_size, 0);
+            p.ledger.did("dig", 1);
         answer.set("id", Variant(loot));
     } else if (what == "ticket") {
         const Variant* type = ask.find("t");
@@ -452,6 +464,7 @@ std::optional<Variant> Referee::roll(std::uint64_t id, const Variant& ask, const
             list.items().emplace_back(std::int64_t(s.prize));
         }
         p.ledger.grant_ticket(which == 0 ? "scratch_off" : which == 1 ? "scratch_off_2" : "scratch_off_3", most);
+        p.ledger.did("scratch_win", 10);  // a ticket can win on many numbers
         answer.set("l", std::move(list));
     } else if (what == "chest") {
         if (!take(p.chests)) return std::nullopt;
@@ -471,6 +484,8 @@ std::optional<Variant> Referee::roll(std::uint64_t id, const Variant& ask, const
                         int(std::clamp<std::int64_t>(level->as_int(), 0, p.ledger.buddy_level())), random_, fish))
             return std::nullopt;
         p.ledger.grant_catch(*game, fish.id, fish.size, fish.quality, fish.xp);
+        p.ledger.caught(*game, fish, false);
+        p.ledger.did("buddy", 1);
         answer.set("r", *ref);
         answer.set("f", pack_fish(fish));
     } else {
@@ -489,6 +504,7 @@ int Referee::post(std::uint64_t from, std::uint64_t to, Variant& letter) {
     Variant* items = letter.find("items");
     const auto sender = players_.find(from);
     const GameData* game = data();
+    if (sender != players_.end()) sender->second.ledger.did("letter", 1);
     if (!items || !items->is_array() || sender == players_.end() || !game) return 0;
     int refused = 0;
     std::erase_if(items->items(), [&](const Variant& entry) {

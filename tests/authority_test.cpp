@@ -1,4 +1,6 @@
 // the host has the last word on where a player is
+#include <random>
+#include "save/saves.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -175,10 +177,17 @@ int main() {
         save.set("money", std::int64_t(20000));
         save.find("quests")->pairs().pop_back();  // the made up one pays nothing
         CHECK(tell() == 1 && books.money() == 0 && !books.shows("title_rank_50"));
-        // the real one pays 25, however much they say it does
+        // claiming what they havent done pays nothing
         save.find("quests")->pairs()[0].second = quest("Catch Lake Fish", 1);
         save.set("money", std::int64_t(20000 + 25));
-        CHECK(tell() == 0 && books.money() == 25);
+        CHECK(tell() == 1 && books.money() == 0);
+        // done for real (5 then 10 lake fish), it pays what we say
+        for (int i = 0; i < 10; ++i) books.caught(game, Catch{"fish_lake_salmon", 50}, false);
+        save.set("money", std::int64_t(0));
+        CHECK(tell() == 0);
+        save.find("quests")->pairs()[0].second = quest("Catch Lake Fish", 2);
+        save.set("money", std::int64_t(50));
+        CHECK(tell() == 0 && books.money() == 50);
         // out of bait, then a refill has to be payed for
         CHECK(books.has_bait("cricket"));
         books.use_bait("cricket");
@@ -190,11 +199,70 @@ int main() {
         save.find("bait_inv")->set("cricket", Variant(std::int64_t(0)));
         CHECK(tell() == 0);
         save.find("bait_inv")->set("cricket", Variant(std::int64_t(5)));
-        save.set("money", std::int64_t(20025 - restock_cost("cricket", 0, 5)));
-        CHECK(tell() == 0 && books.has_bait("cricket") && books.money() == 25 - restock_cost("cricket", 0, 5));
+        save.set("money", std::int64_t(50 - restock_cost("cricket", 0, 5)));
+        CHECK(tell() == 0 && books.has_bait("cricket") && books.money() == 50 - restock_cost("cricket", 0, 5));
+        std::mt19937 dice(1);
+        Reel reel(1, 1, dice);
+        reel.challenge(1234);
+        int seen = 0, frame = 0;
+        for (; frame < 600 && !reel.over(); ++frame) {
+            reel.step(true, true);
+            for (const Reel::Star& star : reel.stars()) seen = std::max(seen, star.id);
+        }
+        // the reel counts down 120 frames before the stars start
+        CHECK(seen == stars_by(1234, frame - 120));
+        // the same quest twice over only counts once
+        save.find("quests")->pairs().emplace_back(Variant(std::int64_t(9)), quest("Catch Lake Fish", 0));
+        tell();
+        save.find("quests")->pairs().pop_back();
+        const std::int64_t before = books.money();
+        save.set("money", std::int64_t(before + 25));
+        CHECK(tell() == 1 && books.money() == before);
         // buddy upgrades and gloves arent just claimed
         save.set("buddy_level", std::int64_t(5));
         CHECK(tell() == 1 && books.buddy_level() == 0 && !books.holds("boxing_glove_super"));
+    }
+    // an honest player catching, selling and claiming for a long while is never told no
+    {
+        const GameData game = load_game_data(zones.parent_path().parent_path());
+        const Prices prices = load_prices(zones.parent_path().parent_path());
+        Saves saves(std::filesystem::temp_directory_path() / "chicago_honest", game, true);
+        saves.load_slot(0);  // empty folder, so a new one
+        Variant& save = saves.player();
+        Ledger books;
+        WalletSent sent;
+        std::mt19937 dice(7);
+        int refused = 0, claims = 0;
+        auto tell = [&] {
+            for (const Variant& m : wallet_changes(save, sent)) refused += books.apply(m, game, prices);
+        };
+        tell();
+        std::vector<std::pair<std::string, float>> fish;
+        for (const auto& [id, info] : game.items)
+            if (info.loot_table == "lake" || info.loot_table == "ocean") fish.emplace_back(id, info.average_size);
+        std::sort(fish.begin(), fish.end());
+        for (int i = 0; i < 3000; ++i) {
+            const auto& [id, size] = fish[dice() % fish.size()];
+            Catch c{id, size * float(0.2 + (dice() % 30) / 10.0), int(dice() % 3)};
+            c.xp = 20, c.rain = dice() % 4 == 0;
+            books.grant_catch(game, c.id, c.size, c.quality, c.xp);
+            books.caught(game, c, false);
+            keep_catch(save, game, c, dice);
+            tell();
+            if (i % 5 == 4) {
+                int earned = 0;
+                sell_all(save, game, earned);
+                tell();
+            }
+            std::vector<std::int64_t> ids;
+            for (const auto& [key, q] : save.find("quests")->pairs()) ids.push_back(key.as_int());
+            for (const std::int64_t quest : ids)
+                if (!claim_quest(save, game, quest).empty()) ++claims, tell();
+        }
+        CHECK(claims > 40);
+        CHECK(refused == 0);
+        CHECK(books.money() == save.find("money")->as_int());
+        std::printf("honest: %d claims, %d refused, level %d\n", claims, refused, books.level());
     }
     // the host rolls the dice, and says no to silly asks
     {

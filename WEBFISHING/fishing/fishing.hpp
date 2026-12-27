@@ -88,6 +88,10 @@ std::vector<std::int64_t> sellable(const Variant& player, const GameData& game);
 int sell_all(Variant& player, const GameData& game, int& earned);
 // takes one of that bait
 bool use_bait(Variant& player, const std::string& bait);
+// how many challenge stars have turned up that far into a fight
+int stars_by(std::uint32_t seed, int frames);
+// whether landing that counts for a quest
+bool catch_counts(const std::string& action, const std::string& goal, const GameData::Item& item, const Catch& fish);
 // what a challenge lure star pays for that catch
 int star_worth(const GameData& game, const std::string& id, int quality);
 
@@ -106,7 +110,7 @@ public:
     bool counting_down() const { return countdown_ > 0; }
     bool waiting() const { return waiting_; }
     // challenge lure: stars turn up, pop them for cash before they run out
-    void challenge();
+    void challenge(std::uint32_t seed);
     struct Star { int id, point, left; };  // point: one of the nine places, left: frames of 120
     const std::vector<Star>& stars() const { return stars_; }
     bool pop(int id);
@@ -125,6 +129,7 @@ private:
     int damage_, countdown_ = 120, thrash_ = 0, thrash_wait_, thrash_min_, thrash_max_;
     bool autoclick_ = false;
     std::vector<Star> stars_;
+    std::mt19937 star_random_;
     int star_wait_ = 0, next_star_ = 0, penalty_ = 0;  // star_wait_ 0: not a challenge
     float auto_wait_ = 0;  // autoclick_timer, in seconds
     bool at_yank_ = false, over_ = false, won_ = false, waiting_ = false, reeling_ = false;

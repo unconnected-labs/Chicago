@@ -11,5 +11,5 @@ target_include_directories(splash_test PRIVATE "${PROJECT_SOURCE_DIR}/WEBFISHING
 chicago_test(settings webfishing_game)
 chicago_test(saves webfishing_game)
 chicago_test(net webfishing_game)
-chicago_test(authority webfishing_net)
+chicago_test(authority webfishing_game)
 chicago_test(game webfishing_game)

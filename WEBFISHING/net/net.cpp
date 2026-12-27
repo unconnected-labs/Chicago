@@ -519,8 +519,8 @@ void Session::send_drink(std::int64_t ref) {
     if (mode_ == Mode::Joined) send(host_id_, V::dictionary({{"type", "drink"}, {"r", ref}}), true);
 }
 
-void Session::send_star() {
-    if (mode_ == Mode::Joined) send(host_id_, V::dictionary({{"type", "star"}}), true);
+void Session::send_star(int id) {
+    if (mode_ == Mode::Joined) send(host_id_, V::dictionary({{"type", "star"}, {"i", std::int64_t(id)}}), true);
 }
 
 void Session::send_line(const Variant& line) {
@@ -579,6 +579,7 @@ void Session::punched(std::uint64_t by, const Variant& state, Member& member) {
     if (!count) return;
     const int punches = int(count->as_int());
     const bool more = member.punches >= 0 && punches > member.punches;
+    if (more && referee_) referee_->threw(by, std::min(punches - member.punches, 4));
     member.punches = punches;
     if (!more || !referee_ || member.punched > 0 || !yaw || !zone || !at) return;
     member.punched = 0.3f;
@@ -910,7 +911,7 @@ void Session::from_client(std::uint64_t from, const std::string& type, const V& 
     } else if (type == "drink") {
         if (referee_) referee_->drink(from, message.find("r") ? message.find("r")->as_int() : 0);
     } else if (type == "star") {
-        if (referee_) referee_->star(from);
+        if (referee_) referee_->star(from, message.find("i") ? int(message.find("i")->as_int()) : 0);
     } else if (type == "line") {
         if (referee_) referee_->line(from, message);
     } else if (type == "roll") {
@@ -981,6 +982,7 @@ void Session::from_client(std::uint64_t from, const std::string& type, const V& 
         const std::uint64_t to = std::uint64_t(number(message, "to"));
         if (referee_ && referee_->post(from, to, letter) > 0)
             send(from, V::dictionary({{"type", "refused"}}), true);
+        if (to == from) return;  // to themselves, theyve got it already
         if (to == id_ && !dedicated_)
             out.push_back({NetEvent::Mail, from, {}, *data});
         else if (std::any_of(players_.begin(), players_.end(), [&](const NetPlayer& p) { return p.id == to; }))
@@ -1126,7 +1128,12 @@ std::vector<NetEvent> Session::update(float dt) {
     out.swap(queued_);
     world_seconds_ += dt;
     if (mode_ == Mode::Hosting) {
-        if (referee_) referee_->update(dt);
+        // the game's own clock (Game::day_ticks)
+        const float held[]{6000, 12200, 18000};
+        if (referee_)
+            referee_->set_time(config_.time > 0 && config_.time < 4 ? held[config_.time - 1]
+                                                                   : float(std::fmod(world_seconds() * 20 + 1000, 24000.0))),
+                referee_->update(dt);
         auto refill = [&](Member& m) {
             const std::pair<Limit*, std::pair<float, float>> rates[]{
                 {&m.state, {30, 60}}, {&m.input, {60, 120}}, {&m.chat, {2, 8}},

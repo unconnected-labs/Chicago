@@ -245,6 +245,8 @@ void Game::deliver(const Letters::Result& result) {
     if (result.post.type() == Variant::kNil) return;
     quests("letter");
     // a letter to oneself needs no post
+    if (result.to == session_.id() && remote())  // the server still wants to know, for the quest
+        session_.send_mail(result.to, Variant::dictionary({{"self", true}}));
     if (result.to == session_.id())
         deliver(letters_->receive(result.post, session_.id(), name_, saves_.player(), saves_.game(),
                                   options_.choice[kMailClose] != 0));

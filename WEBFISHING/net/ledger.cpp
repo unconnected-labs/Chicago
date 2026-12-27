@@ -55,6 +55,12 @@ const QuestSpec* quest_spec(const std::string& title) {
     return found == kAll.end() ? nullptr : found->second;
 }
 
+// how many it takes at that tier
+std::int64_t goal_of(const QuestSpec& q, std::int64_t tier) {
+    if (q.goal) return std::int64_t(q.goal) << tier;
+    return tier == 0 ? 1 : std::int64_t(5) << (tier - 1);
+}
+
 // "title_rank_25" -> 25, 0 if its not one
 int rank_of(const std::string& id) {
     if (id.rfind("title_rank_", 0) != 0) return 0;
@@ -90,6 +96,23 @@ void Ledger::add_xp(std::int64_t amount) {
     Variant rank = Variant::dictionary({{"level", level_}, {"xp", xp_}});
     chicago::add_xp(rank, amount);
     level_ = rank.find("level")->as_int(), xp_ = rank.find("xp")->as_int();
+}
+
+void Ledger::did(const std::string& action, int times) {
+    for (auto& [id, q] : quests_)
+        if (const QuestSpec* spec = quest_spec(q.title); spec && action == spec->action) q.progress += times;
+}
+
+void Ledger::caught(const GameData& game, const Catch& fish, bool dark) {
+    const auto item = game.items.find(fish.id);
+    if (item == game.items.end()) return;
+    for (auto& [id, q] : quests_) {
+        const QuestSpec* spec = quest_spec(q.title);
+        if (!spec) continue;
+        const std::string a = spec->action;
+        if (catch_counts(a, spec->goal_id, item->second, fish) || (dark && (a == "catch_night" || a == "catch_lamp")))
+            ++q.progress;
+    }
 }
 
 void Ledger::use_bait(const std::string& id) {
@@ -180,7 +203,7 @@ std::string Ledger::drink(std::int64_t ref) {
     const auto found = items_.find(ref);
     if (found == items_.end() || !found->second.here || found->second.swigs >= found->second.count) return "";
     const std::string kind = brew_of(found->second.id);
-    if (!kind.empty()) ++found->second.swigs;
+    if (!kind.empty()) ++found->second.swigs, did("drink");
     return kind;
 }
 
@@ -242,25 +265,37 @@ int Ledger::apply(const Variant& message, const GameData& game, const Prices& pr
     std::int64_t pot = 0;  // spent in this report, to pay for what turned up
     if (const Variant* list = message.find("q"); list && list->is_array() && list->items().size() <= 256) {
         std::map<std::int64_t, Quest> now;
+        std::set<std::string> titles;  // one of each, or one catch would count many times
         for (const Variant& one : list->items()) {
             const auto& v = one.items();
-            if (v.size() != 3) continue;
+            if (v.size() != 4) continue;
             const std::int64_t id = v[0].as_int();
             std::int64_t tier = std::clamp<std::int64_t>(v[1].as_int(), 0, 20);
-            // they go up one claim at a time, and new ones start at the bottom
+            std::int64_t progress = std::clamp<std::int64_t>(v[3].as_int(), 0, 1'000'000);
+            const std::string title = v[2].as_string().substr(0, 96);
+            if (!titles.insert(title).second) continue;
+            // they go up one claim at a time, new ones start at nothing, and we do the counting
             if (!trust) {
-                const auto had = quests_.find(id);
+                auto had = quests_.find(id);
+                // a new days daily takes the same number, its not the same quest
+                if (had != quests_.end() && had->second.title != title) had = quests_.end();
                 tier = std::min(tier, had == quests_.end() ? 0 : had->second.tier + 1);
+                progress = had == quests_.end() ? 0 : had->second.progress;
             }
-            now[id] = {tier, v[2].as_string().substr(0, 96)};
+            now[id] = {tier, title, progress};
         }
-        for (const auto& [id, had] : quests_) {
-            const auto found = now.find(id);
+        for (auto& [id, had] : quests_) {
+            auto found = now.find(id);
+            if (found != now.end() && found->second.title != had.title) found = now.end();
             if (found != now.end() && found->second.tier <= had.tier) continue;
             const QuestSpec* spec = quest_spec(had.title);
-            // each tier once, and only so many tiers in one visit
-            if (!spec || paid_times_[had.title] >= 5 || !paid_.insert({had.title, had.tier}).second) continue;
-            ++paid_times_[had.title];
+            if (!spec) continue;
+            // did they do it? a tenth short is let go, for what happend between two reports
+            const std::int64_t goal = goal_of(*spec, had.tier);
+            const bool done = spec->action == std::string("rename") ? holds("hand_labeler")
+                                                                    : had.progress >= goal - goal / 10;
+            if (!done) continue;
+            if (found != now.end()) found->second.progress = std::max<std::int64_t>(had.progress - goal, 0);
             budget_ += std::int64_t(spec->reward) << had.tier;
             add_xp(std::int64_t(std::floor(spec->reward * 0.3 / 5 + 0.5) * 5) << had.tier);
             for (const char* reward : spec->rewards) {
@@ -293,6 +328,7 @@ int Ledger::apply(const Variant& message, const GameData& game, const Prices& pr
                     continue;
                 }
                 need -= worth(game, it->second.id, it->second.size, it->second.quality);
+                did("sell");
                 it = items_.erase(it);
             }
             const std::int64_t spare = std::clamp<std::int64_t>(budget_, 0, std::max<std::int64_t>(need, 0));
@@ -436,7 +472,9 @@ std::vector<Variant> wallet_changes(const Variant& player, WalletSent& sent) {
         for (const auto& [id, q] : list->pairs()) {
             const Variant *tier = q.find("tier"), *title = q.find("title");
             Variant one = Variant::array();
-            one.items() = {Variant(id.as_int()), Variant(tier ? tier->as_int() : 0), Variant(title ? title->as_string() : "")};
+            const Variant* progress = q.find("progress");
+            one.items() = {Variant(id.as_int()), Variant(tier ? tier->as_int() : 0), Variant(title ? title->as_string() : ""),
+                           Variant(progress ? progress->as_int() : 0)};
             if (quests.items().size() < 256) quests.items().push_back(std::move(one));
             said += std::to_string(id.as_int()) + ':' + std::to_string(tier ? tier->as_int() : 0) + ' ';
         }
