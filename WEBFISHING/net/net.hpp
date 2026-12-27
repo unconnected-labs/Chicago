@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <map>
 
+#include "net/ledger.hpp"
 #include "net/chalk.hpp"
 #include "net/referee.hpp"
 #include "core/variant.hpp"
@@ -73,7 +74,8 @@ struct NetEvent {
         Voice,        // `id`, `text`: a voice packet
         Bite,         // client: `data` is what the host rolled on your line
         Rolled,       // client: `data` answers a roll you asked for
-        Summon        // host: a rain lure made a cloud at `data`
+        Summon,       // host: a rain lure made a cloud at `data`
+        Refused       // client: the server didnt count something of yours
     };
     Type type;
     std::uint64_t id = 0;
@@ -109,6 +111,8 @@ public:
     Variant chalk_world() const;
     void set_chalk_world(const Variant& world);  // after host()
     void send_mail(std::uint64_t to, const Variant& data);  // to one player
+    // tells the host what has changed in the bag and the purse. does nothing unless joined
+    void send_wallet(const Variant& player);
     void answer(std::uint64_t id, bool accept);  // host: a request
 
     // sever authority (referee.hpp)
@@ -174,7 +178,7 @@ private:
         bool take(float burst);
     };
     struct Member {
-        Limit state, input, chat, mail, chalk, other, voice;
+        Limit state, input, chat, mail, chalk, other, voice, wallet;
         std::string key;  // an admin's, empty for anyone else
         int strikes = 0, punches = -1;
         float punched = 0;  // seconds untill another counts
@@ -226,6 +230,7 @@ private:
     std::vector<LobbyListing> listings_;
     std::vector<NetEvent> queued_;
     std::unique_ptr<Referee> referee_;
+    WalletSent wallet_;  // what the host has heard of ours
     std::filesystem::path zones_;
     std::string version_;
     std::map<std::uint64_t, Member> members_;

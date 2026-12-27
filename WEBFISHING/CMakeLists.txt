@@ -1,7 +1,7 @@
 # the game, on top of Chicago
 
 # what a client and the dedicated server share: the wire and the rules
-add_library(webfishing_net STATIC net/net.cpp net/referee.cpp net/sim.cpp net/spots.cpp
+add_library(webfishing_net STATIC net/net.cpp net/referee.cpp net/ledger.cpp net/sim.cpp net/spots.cpp
   fishing/fishing.cpp fishing/odds.cpp save/game_data.cpp)  # the server rolls fish so it needs these
 target_include_directories(webfishing_net PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(webfishing_net PUBLIC chicago_base uncnet)

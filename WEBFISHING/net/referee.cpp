@@ -292,10 +292,6 @@ void Referee::line(std::uint64_t id, const Variant& message) {
         p.fishing = false;
         return;
     }
-    if (!p.fishing) {
-        if (!p.mover.body.on_floor || p.mover.diving) return;  // no casting mid air
-        p.stood = p.mover.body.position;
-    }
     if (!p.fishing) p.wait = 2 + std::uniform_real_distribution<float>(0, 1)(random_);
     p.fishing = true;
     p.bobber = bobber;
@@ -312,7 +308,9 @@ std::vector<std::pair<std::uint64_t, Variant>> Referee::fish(float dt, const std
     std::vector<std::pair<std::uint64_t, Variant>> out;
     static const std::vector<Spot> kNone;
     for (auto& [id, p] : players_) {
-        if (p.fishing && !near(p.mover.body.position, p.stood, 1.5f)) p.fishing = false;  // walked off
+        // walked or got launched way off. only sideways, bouncing is fine
+        if (p.fishing && std::hypot(p.mover.body.position.x - p.bobber.x, p.mover.body.position.z - p.bobber.z) > 14)
+            p.fishing = false;
         if (!p.fishing || (p.wait -= dt) > 0) continue;
         p.wait = 2 + std::uniform_real_distribution<float>(0, 1)(random_);
         const Level* level = p.zone.empty() ? nullptr : level_for(p);
@@ -324,6 +322,8 @@ std::vector<std::pair<std::uint64_t, Variant>> Referee::fish(float dt, const std
             continue;
         p.fishing = false;  // hooked, they gotta cast again
         p.cloud = bite.cloud;
+        for (int i = 0; i < (bite.twice ? 2 : 1); ++i)
+            p.ledger.grant_catch(*game, bite.fish.id, bite.fish.size, bite.fish.quality);
         out.emplace_back(id, Variant::dictionary({{"type", "bite"}, {"d", pack_bite(bite)}}));
     }
     return out;
@@ -355,18 +355,26 @@ std::optional<Variant> Referee::roll(std::uint64_t id, const Variant& ask, const
         if (p.dug.size() >= 8) p.dug.erase(p.dug.begin());
         p.dug.push_back(where);
         answer.set("a", Variant::vector3(where.x, where.y, where.z));
-        answer.set("id", Variant(roll_loot(*game, "metal", random_)));
+        const std::string loot = roll_loot(*game, "metal", random_);
+        if (const auto item = game->items.find(loot); item != game->items.end())
+            p.ledger.grant_item(loot, item->second.average_size, 0);
+        answer.set("id", Variant(loot));
     } else if (what == "ticket") {
         const Variant* type = ask.find("t");
         if (!take(p.tickets)) return std::nullopt;
         Variant list = Variant::array();
-        for (const TicketSpot& s : roll_ticket(type ? int(std::clamp<std::int64_t>(type->as_int(), 0, 2)) : 0, random_)) {
+        const int which = type ? int(std::clamp<std::int64_t>(type->as_int(), 0, 2)) : 0;
+        std::int64_t most = 0;
+        for (const TicketSpot& s : roll_ticket(which, random_)) {
+            most += s.prize;
             list.items().emplace_back(std::int64_t(s.number));
             list.items().emplace_back(std::int64_t(s.prize));
         }
+        p.ledger.grant_ticket(which == 0 ? "scratch_off" : which == 1 ? "scratch_off_2" : "scratch_off_3", most);
         answer.set("l", std::move(list));
     } else if (what == "chest") {
         if (!take(p.chests)) return std::nullopt;
+        p.ledger.grant_chest("treasure_chest");
         answer.set("n", Variant(std::int64_t(random_() & 0x7fffffff)));
     } else if (what == "cloud") {
         if (!p.cloud || p.zone != "main_zone") return std::nullopt;
@@ -380,12 +388,37 @@ std::optional<Variant> Referee::roll(std::uint64_t id, const Variant& ask, const
             !roll_buddy(*game, ocean->as_int() != 0 ? "ocean" : "lake",
                         int(std::clamp<std::int64_t>(level->as_int(), 0, 5)), random_, fish))
             return std::nullopt;
+        p.ledger.grant_catch(*game, fish.id, fish.size, fish.quality);
         answer.set("r", *ref);
         answer.set("f", pack_fish(fish));
     } else {
         return std::nullopt;
     }
     return answer;
+}
+
+int Referee::wallet(std::uint64_t id, const Variant& message) {
+    const auto found = players_.find(id);
+    const GameData* game = data();
+    return found != players_.end() && game ? found->second.ledger.apply(message, *game) : 0;
+}
+
+int Referee::post(std::uint64_t from, std::uint64_t to, Variant& letter) {
+    Variant* items = letter.find("items");
+    const auto sender = players_.find(from);
+    const GameData* game = data();
+    if (!items || !items->is_array() || sender == players_.end() || !game) return 0;
+    int refused = 0;
+    std::erase_if(items->items(), [&](const Variant& entry) {
+        if (!sender->second.ledger.send(entry, *game)) return ++refused, true;
+        if (const auto other = players_.find(to); other != players_.end()) {
+            const Variant *id = entry.find("id"), *size = entry.find("size"), *quality = entry.find("quality");
+            other->second.ledger.grant_item(id->as_string(), size ? float(size->as_real()) : 1,
+                                            quality ? int(quality->as_int()) : 0);
+        }
+        return false;
+    });
+    return refused;
 }
 
 }  // namespace chicago

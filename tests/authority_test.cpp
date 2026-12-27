@@ -6,6 +6,8 @@
 #include <functional>
 #include <thread>
 
+#include "fishing/fishing.hpp"
+#include "net/ledger.hpp"
 #include "net/net.hpp"
 #include "net/referee.hpp"
 
@@ -36,6 +38,57 @@ int main() {
         CHECK(referee.can_reach(1, at + Vec3{10, 0, 0}));
         CHECK(!referee.can_reach(1, at + Vec3{200, 0, 0}));
         CHECK(!referee.can_reach(2, at));
+    }
+    // the servers count of your stuff: honest changes pass, made up ones dont
+    {
+        const GameData game = load_game_data(zones.parent_path().parent_path());
+        auto item = [](std::int64_t ref, const char* id, double size) {
+            return Variant::dictionary({{"id", id}, {"ref", ref}, {"size", size}, {"quality", std::int64_t(0)}});
+        };
+        Variant save = Variant::dictionary({{"money", std::int64_t(25)}, {"inventory", Variant::array()},
+                                            {"cosmetics_unlocked", Variant::array()}});
+        for (int i = 1; i <= 250; ++i) save.find("inventory")->items().push_back(item(i, "fish_lake_salmon", 40));
+        const Variant mine = save;
+        Ledger books;
+        WalletSent sent;
+        auto tell = [&] {
+            int refused = 0;
+            for (const Variant& m : wallet_changes(save, sent)) {
+                CHECK(m.encode().size() < 16 * 1024);
+                refused += books.apply(m, game);
+            }
+            return refused;
+        };
+        CHECK(tell() == 0 && books.money() == 25 && books.has(250));  // their save comes in as it is
+        CHECK(wallet_changes(save, sent).empty());
+        CHECK(save.encode() == mine.encode());  // and is never written
+        auto& bag = save.find("inventory")->items();
+        // money from nowhere, then a fish from nowhere
+        save.set("money", std::int64_t(100000));
+        CHECK(tell() == 1 && books.money() == 25);
+        bag.push_back(item(900, "fish_lake_salmon", 900));
+        CHECK(tell() == 1 && !books.has(900));
+        // one the server rolled is fine, selling it pays
+        books.grant_catch(game, "fish_lake_salmon", 50, 0);
+        bag.push_back(item(901, "fish_lake_salmon", 50));
+        CHECK(tell() == 0 && books.has(901));
+        const int value = item_worth(game, bag.back());
+        bag.pop_back();
+        save.set("money", std::int64_t(100000 + value));
+        CHECK(tell() == 0 && books.money() == 25 + value && !books.has(901));
+        // a shop tool and a bought look
+        save.set("money", std::int64_t(100000 + value - 10));
+        bag.push_back(item(902, "fishing_rod_simple", 1));
+        save.find("cosmetics_unlocked")->items().emplace_back("hat_green");
+        CHECK(tell() == 0 && !books.refused("hat_green"));
+        // a look for free isnt
+        save.find("cosmetics_unlocked")->items().emplace_back("hat_free");
+        CHECK(tell() == 1 && books.refused("hat_free"));
+        // gifting: only real ones, only once
+        CHECK(!books.send(item(900, "fish_lake_salmon", 900), game));
+        CHECK(books.send(item(1, "fish_lake_salmon", 40), game));
+        CHECK(!books.send(item(1, "fish_lake_salmon", 40), game));
+        CHECK(!books.send(item(2, "fish_lake_salmon", 400), game));
     }
     // the host rolls the dice, and says no to silly asks
     {
@@ -112,7 +165,7 @@ int main() {
     client.join("127.0.0.1:" + std::to_string(server.port()), "", "Ann", Variant::dictionary());
 
     std::vector<Variant> acks;
-    bool joined = false, reset = false;
+    bool joined = false, reset = false, refused = false;
     int ticket = 0;
     auto pump = [&](const std::function<bool()>& done) {
         for (int i = 0; i < 500; ++i) {
@@ -121,6 +174,7 @@ int main() {
                 if (e.type == NetEvent::Joined) joined = true;
                 if (e.type == NetEvent::Correction) acks.push_back(e.data);
                 if (e.type == NetEvent::Reset) reset = true;
+                if (e.type == NetEvent::Refused) refused = true;
                 if (e.type == NetEvent::Rolled && e.data.find("l")) ticket = int(e.data.find("l")->items().size());
             }
             if (done()) return true;
@@ -177,6 +231,17 @@ int main() {
     client.send_input(fast);
     CHECK(answered(seq));
     CHECK(length(there() - before.body.position) < kSprint * kMostSpeed * 20 * kStep + 0.5f);
+
+    // the wallet goes over the wire, and the host says when it dont add up
+    {
+        Variant save = Variant::dictionary({{"money", std::int64_t(25)}, {"inventory", Variant::array()}});
+        client.send_wallet(save);
+        wait(10);
+        save.set("money", std::int64_t(99999));
+        refused = false;
+        client.send_wallet(save);
+        CHECK(pump([&] { return refused; }));
+    }
 
     // and in the clock: ten seconds of keys sent at once move a second or two
     const Vec3 from = there();

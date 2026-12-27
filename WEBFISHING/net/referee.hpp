@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "fishing/odds.hpp"
+#include "net/ledger.hpp"
 #include "net/sim.hpp"
 #include "net/spots.hpp"
 
@@ -45,6 +46,14 @@ public:
             if (p.fishing) return true;
         return false;
     }
+    // their inventory and money changing. how many things didnt add up
+    int wallet(std::uint64_t id, const Variant& message);
+    // takes out of a letter whatever isnt theirs to give, and marks the rest as the other ones
+    int post(std::uint64_t from, std::uint64_t to, Variant& letter);
+    const Ledger* ledger(std::uint64_t id) const {
+        const auto found = players_.find(id);
+        return found == players_.end() ? nullptr : &found->second.ledger;
+    }
     // runs everyones fish timer, gives back who got a bite
     std::vector<std::pair<std::uint64_t, Variant>> fish(float dt, const std::vector<Spot>& spots);
     // digs, scratch tickets, chests, buddies. nothing back means no
@@ -73,13 +82,14 @@ private:
         std::string own_zone;
         // fishing
         bool fishing = false;
-        Vec3 bobber{}, stood{};  // where the line went, and where they were then
+        Vec3 bobber{};
         bool cloud = false;  // their rain lure rolled a cloud thats not out yet
         Rig rig;
         float failed = 0, wait = 0;
         // how many more of each roll they can have right now
         float digs = 3, tickets = 3, chests = 3, buddies = 0;
         std::vector<Vec3> dug;
+        Ledger ledger;
     };
     const GameData* data();
     const Level* level(const std::string& zone);

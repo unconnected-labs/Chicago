@@ -658,6 +658,8 @@ private:
     void step_buddies();
     void take_fish(Placed& p);
     // server authority: someone else hosting means they roll, not us
+    int wallet_wait_ = 0, refused_wait_ = 0;
+    void tell_wallet();  // the server keeps its own count of our stuff
     bool remote() const { return session_.active() && !session_.hosting(); }
     Rig rig() const;
     void hooked(const Bite& bite);

@@ -154,12 +154,14 @@ void Game::fish() {
     };
     if (recent_reel_ > 0) --recent_reel_;
     if (story_dead_ > 0) --story_dead_;
+    if (refused_wait_ > 0) --refused_wait_;
+    if (--wallet_wait_ <= 0) tell_wallet();
     // dialogue.gd fades the box by a fifth of the way each frame
     story_alpha_ += ((state_ == State::Show ? 1.0f : 0.0f) - story_alpha_) * 0.2f;
     switch (state_) {
     case State::Walking:
         if (clicked_ && !equip_timer_ && !rod_out_ && held_ref_ != 0 && !in_menu()) use_tool(item_id(held_ref_));
-        if (clicked_ && !equip_timer_ && rod_out_ && body_.on_floor && !diving_ && !in_menu()) {
+        if (clicked_ && !equip_timer_ && rod_out_ && !in_menu()) {  // mid air is fine, mushrooms
             state_ = State::Charging, hold_ = 0;
             input_.emote.clear();
             play("rod_wind", false);

@@ -130,6 +130,21 @@ V worn(const V& from) {
     return out;
 }
 
+V owned(const V& worn, const Ledger& books) {
+    V out = V::dictionary();
+    for (const auto& [key, value] : worn.pairs()) {
+        if (value.type() == V::kString) {
+            if (!books.refused(value.as_string())) out.set(key.as_string(), value);
+        } else if (value.is_array()) {
+            V list = V::array();
+            for (const V& one : value.items())
+                if (!books.refused(one.as_string())) list.items().push_back(one);
+            out.set(key.as_string(), std::move(list));
+        }
+    }
+    return out;
+}
+
 // a pose to pass on: only what the game reads, of the right kind and size
 V pose(const V& from) {
     V out = V::dictionary();
@@ -189,6 +204,7 @@ bool Session::start(unsigned short port, int connections) {
 }
 
 void Session::leave() {
+    wallet_ = {};
     puzzle_ = {};
     probe_.clear();
     peer_.reset();
@@ -460,6 +476,14 @@ void Session::send_mail(std::uint64_t to, const Variant& data) {
         {{"type", "mail"}, {"id", std::int64_t(id_)}, {"to", std::int64_t(to)}, {"data", data}});
     if (mode_ == Mode::Hosting) send(to, message, true);
     else if (mode_ == Mode::Joined) send(host_id_, message, true);
+}
+
+void Session::send_wallet(const Variant& player) {
+    if (mode_ != Mode::Joined) {
+        wallet_ = {};  // a new server hears the lot again
+        return;
+    }
+    for (const V& message : wallet_changes(player, wallet_)) send(host_id_, message, true);
 }
 
 // keys, doors and respawns go reliably and in order
@@ -834,6 +858,7 @@ bool Session::allowed(std::uint64_t from, const std::string& type) {
                     : type == "chat"  ? m.chat.take(8)
                     : type == "mail"  ? m.mail.take(6)
                     : type == "chalk" ? m.chalk.take(60)
+                    : type == "wallet" ? m.wallet.take(20)
                                       : m.other.take(30);
     if (!ok && ++m.strikes > 600) {
         refuse(from, "Sending too much.");
@@ -889,6 +914,9 @@ void Session::from_client(std::uint64_t from, const std::string& type, const V& 
             if (const V* used = safe.find("q"); used && used->type() == V::kVector3 &&
                                                !referee_->can_reach(from, {used->x(), used->y(), used->z()}))
                 safe.set("q", V());
+            // looks they never payed for dont show
+            if (const Ledger* books = referee_->ledger(from))
+                if (const V* look = safe.find("o")) safe.set("o", owned(*look, *books));
         }
         send_all(V::dictionary({{"type", "state"}, {"id", std::int64_t(from)}, {"data", safe}}), false, from);
         out.push_back({NetEvent::State, from, {}, std::move(safe)});
@@ -897,10 +925,17 @@ void Session::from_client(std::uint64_t from, const std::string& type, const V& 
         if (text.empty()) return;
         send_all(V::dictionary({{"type", "chat"}, {"id", std::int64_t(from)}, {"text", text}}), true, from);
         out.push_back({NetEvent::Chat, from, {}, {}, text});
+    } else if (type == "wallet") {
+        if (referee_ && referee_->wallet(from, message) > 0)
+            send(from, V::dictionary({{"type", "refused"}}), true);
     } else if (type == "mail") {
-        const V* data = message.find("data");
-        if (!data) return;
+        const V* sent = message.find("data");
+        if (!sent) return;
+        V letter = *sent;
+        const V* data = &letter;
         const std::uint64_t to = std::uint64_t(number(message, "to"));
+        if (referee_ && referee_->post(from, to, letter) > 0)
+            send(from, V::dictionary({{"type", "refused"}}), true);
         if (to == id_ && !dedicated_)
             out.push_back({NetEvent::Mail, from, {}, *data});
         else if (std::any_of(players_.begin(), players_.end(), [&](const NetPlayer& p) { return p.id == to; }))
@@ -965,6 +1000,8 @@ void Session::client_message(const V& message, std::vector<NetEvent>& out) {
         out.push_back({NetEvent::Reset, host_id_});
     } else if (type == "bite") {
         if (const V* d = message.find("d")) out.push_back({NetEvent::Bite, host_id_, {}, *d});
+    } else if (type == "refused") {
+        out.push_back({NetEvent::Refused, host_id_});
     } else if (type == "rolled") {
         out.push_back({NetEvent::Rolled, host_id_, {}, message});
     } else if (type == "admin_grant" && dedicated_) {

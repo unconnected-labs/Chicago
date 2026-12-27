@@ -71,6 +71,9 @@ void Game::net(const NetEvent& event) {
         correct(event.data);
     } else if (event.type == NetEvent::Bite) {
         if (Bite bite; unpack_bite(event.data, bite) && saves_.game().items.count(bite.fish.id)) hooked(bite);
+    } else if (event.type == NetEvent::Refused) {
+        // once a minute is plenty
+        if (refused_wait_ == 0) notify("the server didnt count somthing you got. you keep it, but cant gift it here"), refused_wait_ = 3600;
     } else if (event.type == NetEvent::Summon && event.data.type() == Variant::kVector3) {
         spawn(SpotKind::TinyCloud, {event.data.x(), event.data.y(), event.data.z()}, 0);
     } else if (event.type == NetEvent::Rolled) {

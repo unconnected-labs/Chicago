@@ -437,6 +437,11 @@ void Game::step() {
     fov_ += ((fast ? 52.0f : 50.0f) + (brew_.boost > 0 ? 2 * brew_.speed : 0) + (launched_ ? 10 : 0) - fov_) * 0.2f;
 }
 
+void Game::tell_wallet() {
+    wallet_wait_ = 60;
+    session_.send_wallet(saves_.player());
+}
+
 void Game::update(float dt, float mouse_x, float mouse_y, bool blocked) {
     frame_ms_[std::size_t(frame_at_++ % int(frame_ms_.size()))] = dt * 1000;
     if (mods_ && active_) mods_->update(dt);

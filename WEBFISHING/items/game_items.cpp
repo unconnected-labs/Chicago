@@ -265,6 +265,7 @@ bool unlocked(const Variant& player, const std::string& id) {
 void Game::open_chest() {
     if (!remote()) return got_chest(held_ref_, std::uint32_t(random_()));
     chest_asked_ = held_ref_;
+    tell_wallet();  // so it knows we have the chest
     session_.send_roll(Variant::dictionary({{"k", "chest"}}));
 }
 
@@ -352,6 +353,7 @@ void Game::use_tool(const std::string& id) {
         const int type = id == "scratch_off" ? 0 : id == "scratch_off_2" ? 1 : 2;
         if (!remote()) return open_ticket(held_ref_, id, roll_ticket(type, random_));
         ticket_asked_ = held_ref_;
+        tell_wallet();
         session_.send_roll(Variant::dictionary({{"k", "ticket"}, {"t", std::int64_t(type)}}));
     } else if (id == "flashlight") {
         toggle_torch();
