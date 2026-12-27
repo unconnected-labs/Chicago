@@ -375,6 +375,23 @@ bool use_bait(Variant& player, const std::string& bait) {
     return true;
 }
 
+int star_worth(const GameData& game, const std::string& id, int quality) {
+    const auto found = game.items.find(id);
+    if (found == game.items.end()) return 0;
+    const double w = found->second.loot_weight;
+    double value = std::pow(5 * (1.0 + 0.25 * found->second.tier), 2.5 - w) * kQuality[std::clamp(quality, 0, 5)].worth;
+    if (w < 0.4) value *= 1.1;
+    if (w < 0.15) value *= 1.25;
+    if (w < 0.05) value *= 1.5;
+    return int(std::ceil(value * 0.04));
+}
+
+void Reel::challenge() { star_wait_ = int(random_() % 120) + 60; }
+
+bool Reel::pop(int id) {
+    return std::erase_if(stars_, [&](const Star& s) { return s.id == id; }) > 0;
+}
+
 Reel::Reel(float d, int damage, std::mt19937& random, float rod_speed, bool patient)
     : random_(random), damage_(damage), waiting_(patient) {
     const float most = std::min(std::floor(d / 2.2f) + 1, 5.0f);
@@ -420,6 +437,15 @@ void Reel::step(bool held, bool clicked) {
         if (!yanks_.empty() && progress_ > yanks_.front().position) at_yank_ = true;
         else progress_ += speed_, reeling_ = true;
     }
+    // a star nobody popped: the fish gains on you, over 0.3 s
+    for (Star& s : stars_)
+        if (--s.left <= 0) penalty_ += 18;
+    std::erase_if(stars_, [](const Star& s) { return s.left <= 0; });
+    if (star_wait_ > 0 && --star_wait_ == 0) {
+        star_wait_ = int(random_() % 180) + 60;
+        stars_.push_back({++next_star_, int(random_() % 9), 120});
+    }
+    if (penalty_ > 0) --penalty_, bad_ += 20.0f / 18;
     bad_ += bad_speed_;
     if (progress_ >= kEnd) over_ = won_ = true;
     else if (bad_ > progress_) over_ = true;

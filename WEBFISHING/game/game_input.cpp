@@ -412,7 +412,10 @@ void Game::event(const SDL_Event& event) {
             case Hud::Click::None: break;
             }
         }
-        if (event.button.button == SDL_BUTTON_LEFT) primary_ = clicked_ = true;
+        if (event.button.button == SDL_BUTTON_LEFT) {
+            if (state_ == State::Reeling) pop_star(event.button.x / scale_, event.button.y / scale_);
+            primary_ = clicked_ = true;  // the click still goes through to the reel, like the original
+        }
         if (event.button.button == SDL_BUTTON_RIGHT) secondary_ = true;
         if (event.button.button == SDL_BUTTON_MIDDLE) mouse_look_ = true;
     }

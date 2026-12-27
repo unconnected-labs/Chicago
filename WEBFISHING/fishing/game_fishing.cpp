@@ -139,6 +139,18 @@ void Game::hooked(const Bite& bite) {
     play("rod_struggle", true);
 }
 
+// challenge_star.gd _on_challenge_star_pressed
+void Game::pop_star(float x, float y) {
+    if (!reel_) return;
+    const int id = reel_screen_->star_at(x, y, touch_ ? 1.35f : 1.0f);
+    if (id < 0 || !reel_->pop(id)) return;
+    const int worth = reel_screen_->popped(id);
+    Variant& player = saves_.player();
+    const Variant* money = player.find("money");
+    player.set("money", Variant(std::int64_t((money ? money->as_int() : 0) + worth)));
+    notify("Got $" + std::to_string(worth) + "!");
+}
+
 // keeps the host up to date about our bobber
 void Game::tell_line() {
     if (!remote()) {
@@ -247,9 +259,10 @@ void Game::fish() {
             const float speed = reel_speed();
             reel_.emplace(catch_.difficulty, damage, random_, speed, lure_ == "patient");
             reel_->set_autoclick(options_.choice[kAutoclick] == 1);
+            if (lure_ == "challenge") reel_->challenge();
         }
         state_ = State::Reeling;
-        reel_screen_->start(catch_.quality);
+        reel_screen_->start(catch_.quality, star_worth(saves_.game(), catch_.id, catch_.quality));
         break;
     case State::Reeling: {
         // fishing3.gd _yank and _reached_end

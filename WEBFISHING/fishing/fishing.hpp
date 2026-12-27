@@ -105,6 +105,11 @@ public:
     float chasing() const { return bad_; }
     bool counting_down() const { return countdown_ > 0; }
     bool waiting() const { return waiting_; }
+    // challenge lure: stars turn up, pop them for cash before they run out
+    void challenge();
+    struct Star { int id, point, left; };  // point: one of the nine places, left: frames of 120
+    const std::vector<Star>& stars() const { return stars_; }
+    bool pop(int id);
     bool thrashing() const { return thrash_ > 0; }
     bool reeling() const { return reeling_; }
     bool at_yank() const { return at_yank_; }
@@ -119,6 +124,8 @@ private:
     float progress_ = 0, bad_ = -20, speed_, bad_speed_;
     int damage_, countdown_ = 120, thrash_ = 0, thrash_wait_, thrash_min_, thrash_max_;
     bool autoclick_ = false;
+    std::vector<Star> stars_;
+    int star_wait_ = 0, next_star_ = 0, penalty_ = 0;  // star_wait_ 0: not a challenge
     float auto_wait_ = 0;  // autoclick_timer, in seconds
     bool at_yank_ = false, over_ = false, won_ = false, waiting_ = false, reeling_ = false;
 };

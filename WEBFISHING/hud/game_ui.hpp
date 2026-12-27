@@ -52,7 +52,10 @@ class ReelScreen {
 public:
     ReelScreen(Renderer& renderer, Audio& audio, const std::string& game_dir);
     void set_scale(float scale);
-    void start(int quality);
+    void start(int quality, int star_worth = 0);
+    // which challenge star is under that spot (1080p units), -1 none. popped() throws its sparkles
+    int star_at(float x, float y, float zoom) const;
+    int popped(int id);  // gives what it was worth
     // follows the fight each 60 hz frame
     void step(const Reel* reel, bool held, bool clicked);
     bool visible() const { return frame_ >= 0; }
@@ -63,6 +66,10 @@ public:
 
 private:
     bool smooth_ = false;
+    std::vector<Reel::Star> challenge_;
+    int star_worth_ = 0;
+    TextureId challenge_star_ = 0, gold_stars_ = 0;
+    std::array<int, 2> cash_{};
     struct Yank { float position; int health, max_health; };
 
     Renderer* renderer_ = nullptr;
@@ -85,7 +92,7 @@ private:
     float flop_x_ = 0, flop_y_ = 0, flop_vx_ = 0, flop_vy_ = 0, torque_ = 0;
     float warn_x_ = 606, warn_y_ = 637;
     // shatter_particle(_solo).tscn on a hit, "stars" on a win
-    struct Bit { float x, y, vx, vy, angle, spin, age; bool star; };
+    struct Bit { float x, y, vx, vy, angle, spin, age; bool star; bool gold = false; };
     std::vector<Bit> bits_;
     void burst(float x, float y, int count, bool star);
     TextureId shatter_, starburst_;

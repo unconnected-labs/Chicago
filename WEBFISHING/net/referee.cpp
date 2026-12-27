@@ -386,6 +386,9 @@ std::vector<std::pair<std::uint64_t, Variant>> Referee::fish(float dt, const std
         p.cloud = bite.cloud;
         for (int i = 0; i < (bite.twice ? 2 : 1); ++i)
             p.ledger.grant_catch(*game, bite.fish.id, bite.fish.size, bite.fish.quality);
+        // a fight lasts under 20 s or so, thats 20 stars at the very most
+        if (p.rig.lure == "challenge")
+            p.ledger.grant_money(20 * std::int64_t(star_worth(*game, bite.fish.id, bite.fish.quality)));
         if (bite.bag > 0) p.ledger.grant_item("luck_moneybag", float(bite.bag), bite.bag_quality);
         out.emplace_back(id, Variant::dictionary({{"type", "bite"}, {"d", pack_bite(bite)}}));
     }

@@ -17,8 +17,49 @@ ReelScreen::ReelScreen(Renderer& renderer, Audio& audio, const std::string& game
     const std::string sounds = game_dir + "Sounds/Fishing/minigame_";
     const char* names[]{"breaka", "click", "fail", "failb", "win"};
     for (int i = 0; i < 5; ++i) sounds_[std::size_t(i)] = audio.load(sounds + names[i] + ".ogg");
+    challenge_star_ = load("challenge_star1");
+    gold_stars_ = renderer.load_png(game_dir + "Assets/Textures/UI/stars.png");
+    cash_ = {audio.load(game_dir + "Sounds/cash1.ogg"), audio.load(game_dir + "Sounds/cash2.ogg")};
     game_ = game_dir;
     renderer_ = &renderer;
+}
+
+namespace {
+
+// fishing3.tscn main/challenge_points
+constexpr float kPoints[9][2]{{350, 350}, {700, 200}, {650, 350}, {640, 500}, {550, 600},
+                              {300, 600}, {350, 500}, {350, 425}, {642, 432}};
+
+// the panel grown about its middle for a phone, same as draw()
+std::array<float, 2> star_middle(int point, float zoom) {
+    const float x = kPoints[point % 9][0], y = kPoints[point % 9][1];
+    if (zoom == 1) return {x, y};
+    return {540 + (x - 480) * zoom, 545 + (y - 513) * zoom};
+}
+
+}  // namespace
+
+int ReelScreen::star_at(float x, float y, float zoom) const {
+    // the newest is on top
+    for (auto it = challenge_.rbegin(); it != challenge_.rend(); ++it) {
+        const auto [cx, cy] = star_middle(it->point, zoom);
+        if (std::abs(x - cx) < 64 * zoom && std::abs(y - cy) < 64 * zoom) return it->id;
+    }
+    return -1;
+}
+
+int ReelScreen::popped(int id) {
+    for (auto it = challenge_.begin(); it != challenge_.end(); ++it) {
+        if (it->id != id) continue;
+        // "stars": six of them out of the middle of it
+        const std::size_t first = bits_.size();
+        burst(kPoints[it->point % 9][0] + 8, kPoints[it->point % 9][1] + 4, 6, true);
+        for (std::size_t i = first; i < bits_.size(); ++i) bits_[i].gold = true;
+        challenge_.erase(it);
+        audio_.play(cash_[random_() % 2], -4);
+        return star_worth_;
+    }
+    return 0;
 }
 
 void ReelScreen::set_scale(float scale) {
@@ -27,7 +68,9 @@ void ReelScreen::set_scale(float scale) {
     font_ = std::make_unique<Font>(*renderer_, game_ + "Assets/Themes/accid___.ttf", 28, 2, scale);
 }
 
-void ReelScreen::start(int quality) {
+void ReelScreen::start(int quality, int star_worth) {
+    star_worth_ = star_worth;
+    challenge_.clear();
     frame_ = 0;
     ending_ = -1;
     quality_ = quality;
@@ -99,6 +142,12 @@ void ReelScreen::step(const Reel* reel, bool held, bool) {
         if (active_ && held) pivot_turn_ += 12;
         if (active_) turn_ += 1 - std::min(1.0f, std::abs(main_progress_ - bad_progress_) / 10);
         if (thrashing_) recent_yank_ = 0, turn_ += 3.5f, vibrate_ = 8;
+        // one that ran out kicks the panel (a missed star is silent in the original too)
+        for (const Reel::Star& s : challenge_)
+            if (s.left <= 1 && std::none_of(reel->stars().begin(), reel->stars().end(),
+                                            [&](const Reel::Star& now) { return now.id == s.id; }))
+                turn_ -= 15;
+        challenge_ = reel->stars();
         if (reel->over() && ending_ < 0) {
             ending_ = 0;
             won_ = reel->won();
@@ -106,6 +155,7 @@ void ReelScreen::step(const Reel* reel, bool held, bool) {
     } else if (ending_ < 0) {
         ending_ = 0;  // cancelled
     }
+    if (!reel) challenge_.clear();
     if (!was_at_yank && at_yank_) {
         // the YANK sign sits by the first zone
         const float val = yanks_.empty() ? 0 : yanks_.front().position / 100;
@@ -246,19 +296,34 @@ void ReelScreen::draw(std::vector<Quad>& out, float scale, float zoom) const {
         const float size = b.star ? std::clamp(1 - (t - 0.312f) / (0.797f - 0.312f), 0.0f, 1.0f)
                                   : t < 0.516f ? 1.0f : 1 - (t - 0.516f) / 0.484f * 0.93f;
         const float w = b.star ? 32 * size : 28 * size, h = b.star ? 32 * size : 12 * size;
-        if (w > 0.5f) quad(b.star ? starburst_ : shatter_, b.x - w / 2, b.y - h / 2, w, h, {1, 1, 1, 1}, b.angle);
+        if (w > 0.5f) quad(b.gold ? gold_stars_ : b.star ? starburst_ : shatter_, b.x - w / 2, b.y - h / 2, w, h, {1, 1, 1, 1}, b.angle);
     }
     if (waiting_ && frame_ >= 47) quad(patient_, 348 + slide_, 428, 264, 170);
     // 3, 2, 1 after the 0.8 seconds the panel takes to arrive
     if (!active_ && !waiting_ && ending_ < 0 && frame_ >= 48 && frame_ < 120)
         quad(countdown_[std::size_t((frame_ - 48) / 24)], 348 + slide_, 428, 264, 170);
-    if (zoom == 1) return;
-    // the panel's middle (480, 513) goes to (540, 545) and it all grows from there
-    for (std::size_t i = panels; i < out.size(); ++i) {
-        Quad& q = out[i];
-        q.x = (540 + (q.x / scale - 480) * zoom) * scale;
-        q.y = (545 + (q.y / scale - 513) * zoom) * scale;
-        q.w *= zoom, q.h *= zoom, q.radius *= zoom;
+    if (zoom != 1)
+        // the panel's middle (480, 513) goes to (540, 545) and it all grows from there
+        for (std::size_t i = panels; i < out.size(); ++i) {
+            Quad& q = out[i];
+            q.x = (540 + (q.x / scale - 480) * zoom) * scale;
+            q.y = (545 + (q.y / scale - 513) * zoom) * scale;
+            q.w *= zoom, q.h *= zoom, q.radius *= zoom;
+        }
+    // challenge_star.tscn: a throbbing, rocking star inside a ring that runs down
+    const float throb = 1 + std::sin(clock_ * 10) * 0.15f, rock = std::sin(clock_ * 5) * 5 * kDegrees;
+    for (const Reel::Star& s : challenge_) {
+        const auto [cx, cy] = star_middle(s.point, zoom);
+        const float side = 128 * throb * zoom * std::min(1.0f, float(121 - s.left) / 6);
+        const float c = std::cos(rock), n = std::sin(rock), half = side / 2;
+        quad(challenge_star_, cx - half * c + half * n, cy - half * n - half * c, side, side, {1, 1, 1, 1}, rock);
+        // counter clockwise from the top, so whats left is drawn clockwise back to it
+        const int notches = 64 * s.left / 120;
+        for (int i = 0; i < notches; ++i) {
+            const float a = -float(i) / 64 * 6.2831853f - 1.5707963f;
+            quad(Renderer::kWhite, cx + std::cos(a) * side * 0.47f - 3, cy + std::sin(a) * side * 0.47f - 3, 6, 6,
+                 rgb(1, 0.933f, 0.835f));
+        }
     }
 }
 
