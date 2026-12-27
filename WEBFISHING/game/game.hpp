@@ -350,7 +350,7 @@ private:
     std::vector<Spot>& spots_ = field_.spots;
     float rain_mix_ = 0;  // how far the light has turned to rain
     Vec3 wiped_{};  // the last spot this player used up
-    void spawn(SpotKind kind, Vec3 at, float heading);
+    void spawn(SpotKind kind, Vec3 at, float heading, const std::string& zone = {});
     void step_world();
     void draw_world();
     bool in_rain() const;

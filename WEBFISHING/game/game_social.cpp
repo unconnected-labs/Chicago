@@ -77,7 +77,7 @@ void Game::net(const NetEvent& event) {
         // once a minute is plenty
         if (refused_wait_ == 0) notify("the server didnt count somthing you got. you keep it, but cant gift it here"), refused_wait_ = 3600;
     } else if (event.type == NetEvent::Summon && event.data.type() == Variant::kVector3) {
-        spawn(SpotKind::TinyCloud, {event.data.x(), event.data.y(), event.data.z()}, 0);
+        spawn(SpotKind::TinyCloud, {event.data.x(), event.data.y(), event.data.z()}, 0, event.text);
     } else if (event.type == NetEvent::Rolled) {
         rolled(event.data);
     } else if (event.type == NetEvent::Reset) {

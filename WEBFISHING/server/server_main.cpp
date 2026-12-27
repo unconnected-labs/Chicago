@@ -226,7 +226,7 @@ int main(int argc, char** argv) {
                         mods.chat(name, line);
                 }
                 else if (event.type == NetEvent::Summon && event.data.type() == Variant::kVector3)
-                    field.spawn(SpotKind::TinyCloud, {event.data.x(), event.data.y(), event.data.z()}, 0);
+                    field.spawn(SpotKind::TinyCloud, {event.data.x(), event.data.y(), event.data.z()}, 0, event.text);
                 else if (event.type == NetEvent::Chalk)
                     drawn = true;
                 else if (event.type == NetEvent::State) {

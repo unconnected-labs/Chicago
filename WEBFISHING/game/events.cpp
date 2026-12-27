@@ -21,9 +21,12 @@ float cloud_size(int kind, int age, int life) {
 }
 }  // namespace
 
-void Game::spawn(SpotKind kind, Vec3 at, float heading) { field_.spawn(kind, at, heading); }
+void Game::spawn(SpotKind kind, Vec3 at, float heading, const std::string& zone) {
+    field_.spawn(kind, at, heading, zone);
+}
 
 void Game::step_world() {
+    if (my_cloud_ > 0) --my_cloud_;
     if (session_.hosting()) {
         // the points are the main zone's, loaded only while the host is there
         if (field_.step(random_, zone_ == "main_zone" ? &level_ : nullptr)) receive_notice("what was that...?");
@@ -45,9 +48,9 @@ void Game::step_world() {
 
     // raincloud.tscn's player, 13 under the cloud: unit_size 50, never over 3 dB
     float loudest = -80;
-    for (const Spot& s : spots_) {
+    for (const Spot& s : spots_in(spots_, zone_)) {
         const bool tiny = s.kind == SpotKind::TinyCloud;
-        if ((s.kind != SpotKind::Cloud && !tiny) || zone_ != "main_zone") continue;
+        if (s.kind != SpotKind::Cloud && !tiny) continue;
         const float far = std::max(length(s.at + Vec3{0, tiny ? 0.0f : -12.97f, 0} - eye_), 1.0f);
         const int grown = std::max(std::min(s.age, s.age + s.life - (tiny ? 300 : 1000)), 0);
         const float db = std::min(3.0f, -80 * std::pow(0.99f, float(grown)) + 20 * std::log10(50 / far)) +
@@ -187,15 +190,12 @@ Color Game::lit(Vec3 at) const {
     return {srgb(light[0]), srgb(light[1]), srgb(light[2]), 1};
 }
 
-bool Game::in_rain() const { return zone_ == "main_zone" && raining(spots_, body_.position); }
+bool Game::in_rain() const { return raining(spots_in(spots_, zone_), body_.position); }
 
 // QoL: a campfire under a cloud, with nothing over it, is out while it rains there
 bool Game::doused(Vec3 at) const {
-    if (zone_ != "main_zone" || level_.overhead(at + Vec3{0, 0.9f, 0})) return false;
-    return std::any_of(spots_.begin(), spots_.end(), [&](const Spot& s) {
-        const float reach = s.kind == SpotKind::Cloud ? 36.0f : s.kind == SpotKind::TinyCloud ? 1.5f : 0.0f;
-        return std::abs(s.at.x - at.x) < reach && std::abs(s.at.z - at.z) < reach;
-    });
+    if (level_.overhead(at + Vec3{0, 0.9f, 0})) return false;
+    return raining(spots_in(spots_, zone_), at);
 }
 
 // the fish spot or meteor the bobber is in, if any
@@ -208,9 +208,8 @@ void Game::wipe(Vec3 at) {
 }
 
 void Game::draw_world() {
-    if (zone_ != "main_zone") return;
     const float clock = anim_.clock;
-    for (const Spot& s : spots_) {
+    for (const Spot& s : spots_in(spots_, zone_)) {
         const int ripple = int(clock * 5) % 5;
         switch (s.kind) {
         case SpotKind::Fish:

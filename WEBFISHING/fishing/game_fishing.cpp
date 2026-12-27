@@ -228,7 +228,7 @@ void Game::fish() {
         if (remote()) break;  // the host rolls it and tells us
         Bite bite;
         if (roll_bite(saves_.game(), rig(), level_, bobber_, body_.position,
-                      zone_ == "main_zone" ? spots_ : std::vector<Spot>{}, failed_casts_, random_, bite))
+                      spots_in(spots_, zone_), failed_casts_, random_, bite))
             hooked(bite);
         break;
     }
@@ -343,11 +343,11 @@ void Game::fish() {
             notify(std::string(brew_.gold_hi > 0 ? "Your Catcher's Luck" : "Your Catcher's Luck Ultra") + " got you $" +
                    std::to_string(gold) + "!");
         }
-        if (bite_.cloud &&
-            std::none_of(spots_.begin(), spots_.end(), [](const Spot& s) { return s.kind == SpotKind::TinyCloud; })) {
+        if (bite_.cloud && my_cloud_ == 0) {
+            my_cloud_ = 3200;  // raincloud_tiny.tscn decay_timer
             // the host puts it up so everyone gets the rain
             if (remote()) session_.send_roll(Variant::dictionary({{"k", "cloud"}}));
-            else spawn(SpotKind::TinyCloud, body_.position + Vec3{0, 4.5f, 0}, 0);
+            else spawn(SpotKind::TinyCloud, body_.position + Vec3{0, 4.5f, 0}, 0, zone_);
             notify("You've summoned a raincloud!");
         }
         saves_.quick_save();

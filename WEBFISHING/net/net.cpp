@@ -914,7 +914,7 @@ void Session::from_client(std::uint64_t from, const std::string& type, const V& 
             if (const auto answer = referee_->roll(from, message, field.spots)) {
                 // the cloud is for whoever owns the world, not the asker
                 if (const V* at = answer->find("a"); at && clipped(answer->find("k"), 8) == "cloud")
-                    out.push_back({NetEvent::Summon, from, {}, *at});
+                    out.push_back({NetEvent::Summon, from, {}, *at, clipped(answer->find("z"), 32)});
                 else
                     send(from, *answer, true);
             }

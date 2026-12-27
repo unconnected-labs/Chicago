@@ -17,7 +17,9 @@ float number(const Variant& v, const char* key) {
 
 bool raining(const std::vector<Spot>& spots, Vec3 at) {
     return std::any_of(spots.begin(), spots.end(), [&](const Spot& s) {
-        const float reach = s.kind == SpotKind::Cloud ? 36.0f : s.kind == SpotKind::TinyCloud ? 1.5f : 0.0f;
+        // raincloud_tiny.tscn's area is a tall 1.75 cylinder
+        if (s.kind == SpotKind::TinyCloud) return std::hypot(s.at.x - at.x, s.at.z - at.z) < 1.75f;
+        const float reach = s.kind == SpotKind::Cloud ? 36.0f : 0.0f;
         return std::abs(s.at.x - at.x) < reach && std::abs(s.at.z - at.z) < reach;
     });
 }

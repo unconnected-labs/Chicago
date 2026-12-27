@@ -369,7 +369,6 @@ void Referee::line(std::uint64_t id, const Variant& message) {
 
 std::vector<std::pair<std::uint64_t, Variant>> Referee::fish(float dt, const std::vector<Spot>& spots) {
     std::vector<std::pair<std::uint64_t, Variant>> out;
-    static const std::vector<Spot> kNone;
     for (auto& [id, p] : players_) {
         // walked or got launched way off. only sideways, bouncing is fine
         if (p.fishing && std::hypot(p.mover.body.position.x - p.bobber.x, p.mover.body.position.z - p.bobber.z) > 14)
@@ -380,7 +379,7 @@ std::vector<std::pair<std::uint64_t, Variant>> Referee::fish(float dt, const std
         const GameData* game = data();
         if (!level || !game) continue;
         Bite bite;
-        if (!roll_bite(*game, p.rig, *level, p.bobber, p.mover.body.position, p.zone == "main_zone" ? spots : kNone,
+        if (!roll_bite(*game, p.rig, *level, p.bobber, p.mover.body.position, spots_in(spots, p.zone),
                        p.failed, random_, bite))
             continue;
         p.fishing = false;  // hooked, they gotta cast again
@@ -441,10 +440,11 @@ std::optional<Variant> Referee::roll(std::uint64_t id, const Variant& ask, const
         p.ledger.grant_chest("treasure_chest");
         answer.set("n", Variant(std::int64_t(random_() & 0x7fffffff)));
     } else if (what == "cloud") {
-        if (!p.cloud || p.zone != "main_zone") return std::nullopt;
+        if (!p.cloud || p.zone.empty()) return std::nullopt;
         p.cloud = false;
         const Vec3 over = p.mover.body.position + Vec3{0, 4.5f, 0};
         answer.set("a", Variant::vector3(over.x, over.y, over.z));
+        answer.set("z", p.zone);
     } else if (what == "buddy") {
         const Variant *level = ask.find("l"), *ocean = ask.find("o"), *ref = ask.find("r");
         Catch fish;
