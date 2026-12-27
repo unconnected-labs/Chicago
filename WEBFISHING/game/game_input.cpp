@@ -144,7 +144,7 @@ void Game::event(const SDL_Event& event) {
             case Hud::Press::Bar: return;
             case Hud::Press::Link: SDL_OpenURL(hud_->chat_link().c_str()); return;
             case Hud::Press::Line:
-                if (!typing_) typing_ = true, typed_.clear(), keys_.clear();
+                if (!typing_ && can_chat()) typing_ = true, typed_.clear(), keys_.clear();
                 return;
             case Hud::Press::None: break;
             }
@@ -339,7 +339,7 @@ void Game::event(const SDL_Event& event) {
         }
         if (paused_ || in_menu()) return;
         keys_.insert(code);
-        if (event.key.key == SDLK_RETURN) {
+        if (event.key.key == SDLK_RETURN && can_chat()) {
             typing_ = true;
             hidden_ = false;  // never a chat box nobody can see
             typed_.clear();

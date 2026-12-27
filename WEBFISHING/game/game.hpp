@@ -274,6 +274,8 @@ private:
     bool voice_muted_ = false, mic_held_ = false;  // held: the mouse is on the mic button, push to talk
     bool ptt_held_ = false;                         // push to talk is held, however
     // whether the mic icon shows as on
+    // no chat box over the fishing minigame
+    bool can_chat() const { return state_ != State::Bite && state_ != State::Reeling; }
     bool mic_live() const {
         return !talk_.no_mic() && (options_.choice[kVoiceMode] == 1 ? !voice_muted_ : ptt_held_);
     }
