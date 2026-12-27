@@ -86,7 +86,7 @@ void Referee::update(float dt) {
     }
 }
 
-bool Referee::warp(std::uint64_t id, const std::string& zone, const std::string& spawn, const Variant* at,
+bool Referee::warp(std::uint64_t id, const std::string& zone, const std::string& spawn, const Variant*,
                    const std::vector<Spot>& spots) {
     run();
     const auto found = players_.find(id);
@@ -132,12 +132,7 @@ bool Referee::warp(std::uint64_t id, const std::string& zone, const std::string&
     if (back_by_flag) {
         const Player::Return ret = p.returns.back();
         p.returns.pop_back();
-        Vec3 to = ret.at;
-        if (at && at->type() == Variant::kVector3) {
-            const Vec3 wanted{at->x(), at->y(), at->z()};
-            if (std::isfinite(wanted.x + wanted.y + wanted.z) && near(wanted, ret.at, 8)) to = wanted;
-        }
-        p.mover.body.position = p.mover.safe = to;
+        p.mover.body.position = p.mover.safe = ret.at;
         p.mover.entry = ret.entry;
     }
     return true;
