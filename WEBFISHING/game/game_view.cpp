@@ -25,6 +25,7 @@ void Game::draw_shopkeepers() {
                                    Xform{part.base[0] * size, part.base[1] * size, part.base[2] * size, part.base[3]});
             continue;
         }
+        if (!seen(part.base[3], 12)) continue;  // shops and their keepers behind the camera
         const Xform base{part.base[0], part.base[1], part.base[2], part.base[3]};
         auto at = [](float x, float y, float z) { return Xform{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {x, y, z}}; };
         auto tall = [](float y) { return Xform{{1, 0, 0}, {0, y, 0}, {0, 0, 1}, {}}; };
@@ -281,7 +282,7 @@ void Game::build_actors() {
         };
         shadow(body_.position, input_.size);
         for (const auto& [id, r] : others_)
-            if (r.placed && r.zone == zone_) shadow(r.position, r.input.size);
+            if (r.placed && r.zone == zone_ && seen(r.position, 12)) shadow(r.position, r.input.size);
     }
     // waterfall_particle: 20 cream balls a second from a 4 x 0.4 x 0.4 box
     for (std::size_t e = 0; e < level_.falls.size(); ++e) {
@@ -309,7 +310,7 @@ void Game::build_actors() {
     characters_->set_view(right_, up_, float(SDL_GetTicks()) * 0.001f);
     if (!self_hidden()) held_picture(carried_picture(), flop_, anim_, input_, body_.position, yaw_);
     for (const auto& [id, r] : others_)
-        if (r.placed && r.zone == zone_ && !blocked_ids_.count(id))
+        if (r.placed && r.zone == zone_ && !blocked_ids_.count(id) && seen(r.position, 6))
             held_picture(r.carried, r.flop, r.anim, r.input, r.position, r.yaw);
     draw_depot();
     draw_shopkeepers();
@@ -322,7 +323,8 @@ void Game::build_actors() {
                                  {1, 0, 0.192157f, dot_});
     }
     if (zone_ == "main_zone")
-        for (const Dug& d : dug_) characters_->draw_prop(frame_, "metal_mound", d.at, 3.14159265f, d.size);
+        for (const Dug& d : dug_)
+            if (seen(d.at, 3)) characters_->draw_prop(frame_, "metal_mound", d.at, 3.14159265f, d.size);
     for (const Puff& p : puffs_) {
         if (p.age < 0) continue;
         if (!seen(p.at, 3)) continue;
