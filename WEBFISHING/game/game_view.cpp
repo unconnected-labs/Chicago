@@ -323,10 +323,11 @@ void Game::build_actors() {
     draw_shopkeepers();
     draw_doodles();
     fish_pictures();
-    // the beep light sits on the detectors grip, a bit toward the camera so the paw dont cover it
+    // the beep light sits on the detectors disc, a bit toward the camera so the disc dont cover it
     if (dot_ > 0.02f && detecting()) {
-        const Vec3 grip = characters_->hand(anim_, input_, body_.position, yaw_) - Vec3{0, 0.045f, 0};
-        characters_->draw_sprite(frame_, grip + (eye_ - grip) * (0.16f / std::max(length(eye_ - grip), 0.2f)), 0.08f, 28,
+        // where the disc is in metaldetector.obj, as tool_metal_detector.tscn places it
+        const Vec3 disc = characters_->held_grip(anim_, input_, body_.position, yaw_)(Vec3{-0.635f, 0.088f, -0.363f});
+        characters_->draw_sprite(frame_, disc + (eye_ - disc) * (0.16f / std::max(length(eye_ - disc), 0.2f)), 0.08f, 28,
                                  {1, 0, 0.192157f, dot_});
     }
     if (zone_ == "main_zone")
