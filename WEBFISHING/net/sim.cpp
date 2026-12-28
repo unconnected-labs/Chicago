@@ -105,6 +105,19 @@ bool rider_in(const Level& level, Vec3 at, int kind) {
     return false;
 }
 
+// how far up from the soles the water has to come to drown: the cats neck
+constexpr float kNeck = 0.85f;
+
+// a water area up to the neck. a few points up to the top of the head, some areas are very thin
+static bool neck_deep(const Level& level, Vec3 feet) {
+    for (float up = kNeck; up < 1.5f; up += 0.2f)
+        if (level.water_at(feet + Vec3{0, up, 0})) return true;
+    // or ankle deep in the area while its drawn over the neck, some islands water sits higher than that
+    float surface = 0, ground = 0;
+    if (!level.water_at(feet + Vec3{0, 0.3f, 0}) || !level.water_surface(feet.x, feet.z, feet.y + 2.5f, surface)) return false;
+    return surface - feet.y > kNeck && !(level.floor_below(feet.x, feet.z, surface, ground) && ground > feet.y + 0.3f);
+}
+
 // water drawn over a player's feet by more than the level allows
 static bool too_deep(const Level& level, Vec3 feet) {
     float surface = 0, ground = 0;
@@ -115,7 +128,7 @@ static bool too_deep(const Level& level, Vec3 feet) {
 }
 
 void prepare_island(Level& level, const std::filesystem::path& assets) {
-    level.wade = 0.55f;
+    level.wade = kNeck;
     level.load_marks(assets / "skate_map.txt");
 }
 
@@ -447,7 +460,7 @@ bool safe_ground(const Level& level, const Mover& m) {
 }
 
 bool drowned(const Level& level, const Mover& m) {
-    return level.water_at(m.body.position - Vec3{0, kFeet - 0.3f, 0}) || too_deep(level, m.body.position - Vec3{0, kFeet, 0}) ||
+    return neck_deep(level, m.body.position - Vec3{0, kFeet, 0}) || too_deep(level, m.body.position - Vec3{0, kFeet, 0}) ||
            m.body.position.y < m.safe.y - (level.transport.zone.empty() ? 60.0f : 14.0f);
 }
 
