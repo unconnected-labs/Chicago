@@ -116,6 +116,7 @@ public:
     void send_mail(std::uint64_t to, const Variant& data);  // to one player
     // tells the host what has changed in the bag and the purse. does nothing unless joined
     void send_wallet(const Variant& player);
+    void send_landed();  // the fish is in
     void answer(std::uint64_t id, bool accept);  // host: a request
 
     // sever authority (referee.hpp)

@@ -123,8 +123,8 @@ int main() {
         spend(100);
         CHECK(tell() == 1);
         // gifting: only real ones, only once
-        CHECK(!books.send(item(900, "fish_lake_salmon", 900), game));
-        CHECK(books.send(item(1, "fish_lake_salmon", 40), game));
+        CHECK(!books.send(item(900, "fish_lake_salmon", 900)));
+        CHECK(books.send(item(1, "fish_lake_salmon", 40)));
         // fishing gear is the same: what they came with, then only whats payed for
         CHECK(!books.has_bait("leeches") && !books.has_lure_effect("gold") && books.rod_luck() == 0);
         const auto bait = *prices.baits.rbegin();
@@ -147,8 +147,8 @@ int main() {
         CHECK(!books.has(950));
         // only whats on their record shows on them
         CHECK(books.shows("species_cat") && books.shows(next->first) && !books.shows(hat) && !books.shows("hat_nobody_reported"));
-        CHECK(!books.send(item(1, "fish_lake_salmon", 40), game));
-        CHECK(!books.send(item(2, "fish_lake_salmon", 400), game));
+        CHECK(!books.send(item(1, "fish_lake_salmon", 40)));
+        CHECK(!books.send(item(2, "fish_lake_salmon", 400)));
     }
     // quests pay what we say, ranks are earned, bait runs out
     {
@@ -299,6 +299,60 @@ int main() {
         std::printf("variety: without habits the commonest is %.1f%%\n", plain / 40.0);
         CHECK(seen("fish_lake_perch", kByNight) > 0);  // rarer, never gone
     }
+    // holes a fiddled client could go through
+    {
+        const GameData game = load_game_data(zones.parent_path().parent_path());
+        using V = Variant;
+        auto arr = [](std::vector<V> items) { V a = V::array(); a.items() = std::move(items); return a; };
+        auto item = [&](std::int64_t ref, const char* id, double size, std::int64_t quality) {
+            return arr({V(ref), V(std::string(id)), V(size), V(quality), V(std::int64_t(1))});
+        };
+        auto msg = [&](bool opening, std::int64_t money, std::vector<V> added, std::vector<V> gone = {}) {
+            V m = V::dictionary({{"type", "wallet"}});
+            if (opening) m.set("o", V(std::int64_t(1)));
+            m.set("a", arr(std::move(added))), m.set("r", arr(std::move(gone)));
+            if (money >= 0) m.set("m", V(money));
+            return m;
+        };
+        auto gift = [&](std::int64_t ref, const char* id) {
+            return V::dictionary({{"ref", ref}, {"id", std::string(id)}, {"size", 1.0}, {"quality", std::int64_t(0)}});
+        };
+        Referee referee(zones);
+        referee.add(1);
+        // saying its the first report again changes nothing
+        referee.wallet(1, msg(true, 0, {}));
+        referee.wallet(1, msg(true, 999999, {}));
+        CHECK(referee.ledger(1)->money() == 0);
+        // a letter to yourself makes nothing up
+        V letter = V::dictionary({{"items", arr({gift(100, "prop_toilet")})}});
+        CHECK(referee.post(1, 1, letter) == 1 && letter.find("items")->items().empty());
+        // not payed for yet: cant be used, sent or sold
+        referee.wallet(1, msg(false, -1, {item(7, "prop_toilet", 1, 0)}));
+        CHECK(!referee.ledger(1)->holds("prop_toilet"));
+        letter = V::dictionary({{"items", arr({gift(7, "prop_toilet")})}});
+        CHECK(referee.post(1, 1, letter) == 1);
+        referee.wallet(1, msg(false, -1, {item(7, "prop_toilet", 1, 0)}));  // saying it again dont help
+        CHECK(!referee.ledger(1)->holds("prop_toilet"));
+        // bought things dont come bigger or better
+        CHECK(referee.wallet(1, msg(false, 0, {item(8, "tambourine", 50, 0)})) >= 1);
+        CHECK(!referee.ledger(1)->holds("tambourine"));
+        CHECK(referee.wallet(1, msg(false, 0, {item(9, "tambourine", 1, 5)})) >= 1);
+        // the labeler quest pays one time
+        const Prices prices = load_prices(zones.parent_path().parent_path());
+        Ledger books;
+        const V quest = arr({arr({V(std::int64_t(1)), V(std::int64_t(0)), V("#37 Name Something with the Hand Labeler"), V(std::int64_t(0))})});
+        auto quests = [&](bool opening, std::int64_t money, const V& list) {
+            V m = msg(opening, money, opening ? std::vector<V>{item(1, "hand_labeler", 1, 0)} : std::vector<V>{});
+            m.set("q", list);
+            books.apply(m, game, prices);
+        };
+        quests(true, 0, quest);
+        quests(false, 250, V::array());
+        CHECK(books.money() == 250);
+        quests(false, 250, quest);
+        quests(false, 500, V::array());
+        CHECK(books.money() == 250);
+    }
     // the host rolls the dice, and says no to silly asks
     {
         Referee referee(zones);
@@ -381,6 +435,22 @@ int main() {
         // and they are told whats left of the bait, down to none
         std::int64_t left = -1;
         int bites = 0;
+        referee.line(1, {});
+        CHECK(!referee.landed(1));  // line came in, nothing on it
+        auto bite = [&] {
+            referee.line(1, {});
+            referee.line(1, thrown);
+            for (int i = 0; i < 4000; ++i)
+                for (const auto& [to, message] : referee.fish(3, {}))
+                    if (message.find("type")->as_string() == "bite") return true;
+            return false;
+        };
+        CHECK(bite() && !referee.landed(1));  // the moment it bit
+        CHECK(!referee.landed(1));            // and no second go
+        CHECK(bite());
+        referee.update(60);
+        CHECK(referee.landed(1) && !referee.landed(1));
+        referee.line(1, {});
         for (int i = 0; i < 4000 && left != 0; ++i) {
             referee.line(1, {});  // reeled in
             referee.line(1, thrown);

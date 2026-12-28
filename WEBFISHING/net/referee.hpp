@@ -53,6 +53,8 @@ public:
     void set_time(float ticks) { dark_ = ticks > 11800 && ticks < 23600, phase_ = day_phase(ticks); }
     // a line in the water, or pulled out of it
     void line(std::uint64_t id, const Variant& message);
+    // the reel was won: the fish is theirs, unless that was faster than any reel
+    bool landed(std::uint64_t id);
     bool anyone_fishing() const {
         for (const auto& [id, p] : players_)
             if (p.fishing) return true;
@@ -112,6 +114,9 @@ private:
         std::uint32_t star_seed = 0, stars_paid = 0;
         float star_time = 0;
         int bounces = 0;
+        // whats on the hook, and how long its been fought
+        std::optional<Bite> on_hook;
+        float fought = 0, least = 0;
         Ledger ledger;
     };
     const GameData* data();

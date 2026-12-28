@@ -188,11 +188,11 @@ std::vector<Letters::Button> Letters::buttons(const Variant& player, const GameD
         if (open_ != 0) {
             // the dropdown's list, under its buton
             const Rect from = out[std::size_t(open_ == 1 ? 1 : 3)].rect;
-            const int count = open_ == 1 ? int(people_.size()) : 7;
+            const int count = open_ == 1 ? int(people_.size()) - 1 : 7;  // not yourself
             const float w = std::max(from.w, 220.0f);
             for (int i = 0; i < count; ++i)
                 add("pick", i, {from.x, from.y + from.h + 4 + float(i) * 34, w, 34},
-                    open_ == 1 ? people_[std::size_t(i)].name : std::string(kClosings[i]));
+                    open_ == 1 ? people_[std::size_t(i) + 1].name : std::string(kClosings[i]));
         }
     } else if (page_ == Page::Gifts) {
         // item_select.tscn: the middle 60%, ten 90 px items accross
@@ -309,7 +309,7 @@ Letters::Result Letters::event(const SDL_Event& event, float x, float y, Variant
         } else if (b.kind == "body") {
             field_ = 1;
         } else if (b.kind == "to") {
-            open_ = people_.empty() ? 0 : 1;
+            open_ = people_.size() < 2 ? 0 : 1;
         } else if (b.kind == "closing") {
             open_ = 2;
         } else if (b.kind == "cancel" || b.kind == "close") {
@@ -325,9 +325,11 @@ Letters::Result Letters::event(const SDL_Event& event, float x, float y, Variant
             const Variant* inventory = player.find("inventory");
             const std::int64_t ref = number_of(inventory->items()[std::size_t(b.index)].find("ref"));
             if (!gifts_.erase(ref) && gifts_.size() < 20) gifts_.insert(ref);
-        } else if (b.kind == "send" && !people_.empty()) {
+        } else if (b.kind == "send" && people_.size() < 2) {
+            result.notice = "there's nobody to send it to!";
+        } else if (b.kind == "send") {
             // _send_letter: the gifts leave the bag with it
-            const Recipient& to = people_[std::size_t(std::min(to_, int(people_.size()) - 1))];
+            const Recipient& to = people_[std::size_t(std::min(to_, int(people_.size()) - 2)) + 1];
             Variant items = Variant::array();
             if (Variant* inventory = player.find("inventory")) {
                 auto& list = inventory->items();
@@ -495,7 +497,7 @@ void Letters::draw(std::vector<Quad>& out, const Variant& player, const GameData
     }
 
     const std::string me = people_.empty() ? std::string() : people_.front().name;
-    const std::string to = people_.empty() ? std::string() : people_[std::size_t(to_) % people_.size()].name;
+    const std::string to = people_.size() < 2 ? std::string() : people_[std::size_t(to_) % (people_.size() - 1) + 1].name;
     const bool blink = (SDL_GetTicks() / 650) % 2 == 0;
     if (page_ == Page::Write) {
         const Rect in = paper.inset(12);

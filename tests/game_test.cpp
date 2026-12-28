@@ -601,7 +601,7 @@ check(top - floor > 1.5f, "the bounce brew jumps higher");
         d.tap(SDL_SCANCODE_TAB);
         d.frames(30);
         {
-            // a letter to oneself, with a gift, read and accepted
+            // nobody to write to alone, and no writing to yourself. then one from someone else
             const Variant before = saves.player();
             saves.player().find("inventory")->items().push_back(Variant::dictionary(
                 {{"id", std::string("fish_lake_salmon")}, {"size", 60.0}, {"ref", std::int64_t(424242)},
@@ -642,14 +642,23 @@ check(top - floor > 1.5f, "the bounce brew jumps higher");
             press("done");
             shot("writing");
             press("send");
-            check(mail() && mail()->items().size() == had + 1, "a letter to oneself arrives");
-            check(saves.player().find("inventory")->items().size() == bag - 1, "and its gift left the bag");
+            check((mail() ? mail()->items().size() : 0) == had, "no letter to oneself");
+            check(saves.player().find("inventory")->items().size() == bag, "and the gift stays in the bag");
+            press("cancel");
+            const_cast<Letters&>(game.letters()).receive(
+                Variant::dictionary({{"header", std::string("Hello")}, {"body", std::string("from a friend")},
+                                     {"closing", std::string("From, ")},
+                                     {"items", Variant::array({Variant::dictionary(
+                                                   {{"id", std::string("fish_lake_salmon")}, {"size", 60.0},
+                                                    {"ref", std::int64_t(515151)}, {"quality", std::int64_t(0)}})})}}),
+                77, "Friend", saves.player(), data, false);
+            d.frames(3);
             shot("inbox");
             press("view", int(had));
             shot("letter");
             press("accept");
             check(mail()->items().size() == had, "accepting clears the letter");
-            check(saves.player().find("inventory")->items().size() == bag, "and returns the gift");
+            check(saves.player().find("inventory")->items().size() == bag + 1, "and hands over the gift");
             d.tap(SDL_SCANCODE_TAB);
             d.frames(30);
             saves.player() = before;

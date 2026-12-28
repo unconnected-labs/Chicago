@@ -126,7 +126,8 @@ std::int64_t Ledger::bait_left(const std::string& id) const {
 }
 
 bool Ledger::holds(const std::string& id) const {
-    return std::any_of(items_.begin(), items_.end(), [&](const auto& one) { return one.second.here && one.second.id == id; }) ||
+    return std::any_of(items_.begin(), items_.end(),
+                       [&](const auto& one) { return one.second.here && !one.second.unpaid && one.second.id == id; }) ||
            std::any_of(grants_.begin(), grants_.end(), [&](const Item& g) { return g.id == id; });
 }
 
@@ -157,7 +158,7 @@ bool Ledger::take_grant(const Item& item) {
 
 bool Ledger::use(const std::string& id) {
     for (auto& [ref, item] : items_)
-        if (item.id == id && item.opened < item.count) return ++item.opened > 0;
+        if (item.id == id && !item.unpaid && item.opened < item.count) return ++item.opened > 0;
     return false;
 }
 
@@ -171,25 +172,26 @@ void Ledger::grant_ticket(const std::string& id, std::int64_t most) {
     if (use(id)) budget_ += most;
 }
 
-bool Ledger::send(const Variant& entry, const GameData& game) {
+bool Ledger::send(const Variant& entry) {
     const Variant *ref = entry.find("ref"), *id = entry.find("id"), *size = entry.find("size"), *quality = entry.find("quality");
     if (!ref || !id) return false;
     Item item{id->as_string(), size ? size->as_real() : 1, quality ? quality->as_int() : 0};
+    open_ = false;
     const auto found = items_.find(ref->as_int());
     if (found != items_.end()) {
-        const bool theirs = found->second.id == item.id && found->second.quality == item.quality &&
+        const bool theirs = !found->second.unpaid && found->second.id == item.id && found->second.quality == item.quality &&
                             same(found->second.size, item.size);
         if (theirs) items_.erase(found);
         return theirs;
     }
-    // just caught, not told us yet
-    return take_grant(item) || (!caught_only(game, item.id) && game.items.count(item.id));
+    // just caught, not told us yet. smth bought is told before the backpack opens
+    return take_grant(item);
 }
 
 bool Ledger::holds_prop(const std::string& code, const GameData& game) const {
     return std::any_of(items_.begin(), items_.end(), [&](const auto& one) {
         // portable bait is used up as it goes down
-        if (!one.second.here && code != "portable_bait") return false;
+        if (one.second.unpaid || (!one.second.here && code != "portable_bait")) return false;
         const auto item = game.items.find(one.second.id);
         return item != game.items.end() && item->second.prop_code == code;
     });
@@ -207,7 +209,8 @@ bool Ledger::has_lure_effect(const std::string& effect) const {
 
 std::string Ledger::drink(std::int64_t ref) {
     const auto found = items_.find(ref);
-    if (found == items_.end() || !found->second.here || found->second.swigs >= found->second.count) return "";
+    if (found == items_.end() || !found->second.here || found->second.unpaid || found->second.swigs >= found->second.count)
+        return "";
     const std::string kind = brew_of(found->second.id);
     if (!kind.empty()) ++found->second.swigs, did("drink");
     return kind;
@@ -242,15 +245,18 @@ int Ledger::apply(const Variant& message, const GameData& game, const Prices& pr
                 // more on the pile has to be payed for
                 const std::int64_t extra = item.count - found->second.count;
                 item.used = found->second.used;
+                item.unpaid = found->second.unpaid;
                 item.swigs = std::max<std::int64_t>(found->second.swigs - std::max<std::int64_t>(-extra, 0), 0);
                 item.opened = std::max<std::int64_t>(found->second.opened - std::max<std::int64_t>(-extra, 0), 0);
                 found->second = item;  // back out of the aquarium or whatever
-                if (!trust && extra > 0) owed_.push_back({ref, extra});
+                if (!trust && extra > 0 && owed_.size() < kMostItems) owed_.push_back({ref, extra}), found->second.unpaid = true;
             } else if (trust || take_grant(item)) {
                 items_[ref] = item;
-            } else if (!caught_only(game, item.id)) {
+            } else if (!caught_only(game, item.id) && same(item.size, 1) && item.quality == 0 && owed_.size() < kMostItems) {
+                // bought things are all one size and plain, bigger or better sells for more
+                if (item.id != "empty_hand" && item.id != "fishing_rod_simple")
+                    item.unpaid = true, owed_.push_back({ref, item.count});
                 items_[ref] = item;
-                if (item.id != "empty_hand" && item.id != "fishing_rod_simple") owed_.push_back({ref, item.count});
             } else {
                 ++refused;
                 items_.erase(ref);
@@ -302,6 +308,7 @@ int Ledger::apply(const Variant& message, const GameData& game, const Prices& pr
             const bool done = spec->action == std::string("rename") ? holds("hand_labeler")
                                                                     : had.progress >= goal - goal / 10;
             if (!done) continue;
+            if (spec->action == std::string("rename") && !paid_once_.insert(had.title + std::to_string(had.tier)).second) continue;
             if (found != now.end()) found->second.progress = std::max<std::int64_t>(had.progress - goal, 0);
             budget_ += std::int64_t(spec->reward) << had.tier;
             add_xp(std::int64_t(std::floor(spec->reward * 0.3 / 5 + 0.5) * 5) << had.tier);
@@ -317,7 +324,7 @@ int Ledger::apply(const Variant& message, const GameData& game, const Prices& pr
 
     // a ring box thats gone paid out, $1000 or the ring
     for (auto& [ref, item] : items_)
-        if (!item.here && !item.used && item.id == "ringbox") item.used = true, budget_ += 1000, ++passes_;
+        if (!item.here && !item.used && !item.unpaid && item.id == "ringbox") item.used = true, budget_ += 1000, ++passes_;
 
     const Variant* money = message.find("m");
     if (money) {
@@ -330,7 +337,7 @@ int Ledger::apply(const Variant& message, const GameData& game, const Prices& pr
             // selling first: whatever left the bag pays for it. then lure money and such
             std::int64_t need = delta;
             for (auto it = items_.begin(); it != items_.end() && need > 0;) {
-                if (it->second.here || (it->second.id == "ringbox" && !it->second.used)) {
+                if (it->second.here || it->second.unpaid || (it->second.id == "ringbox" && !it->second.used)) {
                     ++it;
                     continue;
                 }
@@ -360,6 +367,7 @@ int Ledger::apply(const Variant& message, const GameData& game, const Prices& pr
             if (!fine && pot > 0 && id.rfind("prop_island_", 0) == 0) fine = true;
             if (!fine && price != prices.items.end() && pot >= price->second * owed.count)
                 pot -= price->second * owed.count, fine = true;
+            found->second.unpaid = false;  // payed for, or cut back to what was
             if (fine) continue;
             ++refused;
             if ((found->second.count -= owed.count) <= 0) items_.erase(found);
@@ -420,9 +428,9 @@ int Ledger::apply(const Variant& message, const GameData& game, const Prices& pr
             }
             s.said = count;
         }
-    if (const Variant* rod = message.find("u"); rod && rod->is_array() && rod->items().size() == 3) {
-        int* levels[]{&rod_chance_, &rod_luck_, &buddy_level_};
-        for (std::size_t i = 0; i < 3; ++i) {
+    if (const Variant* rod = message.find("u"); rod && rod->is_array() && rod->items().size() == 4) {
+        int* levels[]{&rod_chance_, &rod_luck_, &buddy_level_, &rod_speed_};
+        for (std::size_t i = 0; i < 4; ++i) {
             const int wants = int(std::clamp<std::int64_t>(rod->items()[i].as_int(), 0, 5));
             if (trust || prices.empty()) *levels[i] = wants;
             while (*levels[i] < wants && pot >= kUpgradeCost[*levels[i]]) pot -= kUpgradeCost[(*levels[i])++];
@@ -444,6 +452,7 @@ int Ledger::apply(const Variant& message, const GameData& game, const Prices& pr
             if (fine) cosmetics_.insert(id), bad_cosmetics_.erase(id);
             else if (bad_cosmetics_.size() < 4096 && bad_cosmetics_.insert(id).second) ++refused;
         }
+    if (money) open_ = false;  // thats the whole save heard, whatever they say next
     return refused;
 }
 
@@ -495,7 +504,7 @@ std::vector<Variant> wallet_changes(const Variant& player, WalletSent& sent) {
         if (const Variant* list = player.find(key); list && list->is_array())
             for (const Variant& id : list->items())
                 if (into->items().size() < 64) into->items().emplace_back(id.as_string()), gear += id.as_string() + ' ';
-    for (const char* key : {"rod_chance", "rod_luck", "buddy_level"}) {
+    for (const char* key : {"rod_chance", "rod_luck", "buddy_level", "rod_speed"}) {
         const Variant* level = player.find(key);
         rod.items().emplace_back(level ? level->as_int() : 0);
         gear += std::to_string(rod.items().back().as_int()) + ' ';

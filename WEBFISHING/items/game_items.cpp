@@ -36,6 +36,7 @@ void Game::hold_slot(int slot) {
 
 void Game::open_backpack(Backpack::Tab tab) {
     if ((state_ != State::Walking && state_ != State::Waiting) || shop_->is_open()) return;
+    tell_wallet();  // smth just bought has to be on the hosts books before it can go in a letter
     bait_->close();
     backpack_->open(tab);
     sound(sfxBackpackOpen, -6);
@@ -244,14 +245,7 @@ void Game::deliver(const Letters::Result& result) {
     if (result.changed) saves_.quick_save();
     if (result.post.type() == Variant::kNil) return;
     quests("letter");
-    // a letter to oneself needs no post
-    if (result.to == session_.id() && remote())  // the server still wants to know, for the quest
-        session_.send_mail(result.to, Variant::dictionary({{"self", true}}));
-    if (result.to == session_.id())
-        deliver(letters_->receive(result.post, session_.id(), name_, saves_.player(), saves_.game(),
-                                  options_.choice[kMailClose] != 0));
-    else
-        session_.send_mail(result.to, result.post);
+    session_.send_mail(result.to, result.post);
 }
 
 namespace {
@@ -633,7 +627,7 @@ void Game::drink(const std::string& kind) {
     else if (kind.rfind("catch", 0) == 0) {
         const bool plain = kind == "catch", deluxe = kind == "catch_deluxe";
         brew_.catching = brewed(kind).frames;
-        brew_.chance = brewed(kind).chance, brew_.reel = plain ? 1.25f : 1.45f;
+        brew_.chance = brewed(kind).chance, brew_.reel = brewed(kind).reel;
         brew_.xp = deluxe ? 1.25f : 1;
         brew_.gold_lo = plain ? 1 : 0, brew_.gold_hi = plain ? 10 : 0;
         brew_.gold_part = kind == "catch_big" ? 0.25f : 0;

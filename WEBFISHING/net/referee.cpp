@@ -78,6 +78,7 @@ void Referee::update(float dt) {
         p.tickets = std::min(p.tickets + t / 3, 3.0f);
         p.chests = std::min(p.chests + t / 2, 3.0f);
         p.star_time += dt;
+        p.fought += dt;
         for (float* left : {&p.speedy_left, &p.bouncy_left, &p.lucky_left}) *left = std::max(*left - dt, 0.0f);
         // buddy catches come from buckets you actualy put down
         const float buckets = float(std::count_if(p.props.begin(), p.props.end(),
@@ -358,6 +359,7 @@ void Referee::line(std::uint64_t id, const Variant& message) {
     const Variant *at = message.find("a"), *bait = message.find("b"), *lure = message.find("l");
     if (!at || at->type() != Variant::kVector3 || !bait || !lure || p.zone.empty()) {
         p.fishing = p.hooked = false;
+        p.on_hook.reset();
         p.star_worth = 0;  // the line is in, the fight is over
         return;
     }
@@ -418,21 +420,35 @@ std::vector<std::pair<std::uint64_t, Variant>> Referee::fish(float dt, const std
                        p.failed, random_, bite))
             continue;
         p.fishing = false, p.hooked = true;  // they gotta cast again
-        p.cloud = bite.cloud;
-        for (int i = 0; i < (bite.twice ? 2 : 1); ++i)
-            p.ledger.grant_catch(*game, bite.fish.id, bite.fish.size, bite.fish.quality, bite.fish.xp);
         for (int i = 0; i < bite.baits; ++i) p.ledger.use_bait(p.rig.bait);
-        const bool outside = p.zone == "main_zone" || p.zone == "tutorial_zone" || p.zone.starts_with("island_");
-        for (int i = 0; i < (bite.twice ? 2 : 1); ++i) p.ledger.caught(*game, bite.fish, dark_ && outside);
+        // theirs once its reeled in (landed()), a tenth off for clocks that differ
+        const float factor = reel_factor(p.ledger.rod_speed(), p.lucky_left > 0 ? p.lucky.reel : 1.0f, p.rig.lure == "quick");
+        p.on_hook = bite, p.fought = 0;
+        p.least = float(fastest_reel(bite.fish.difficulty, factor)) / 60 * 0.9f;
         // stars get payed for as they're popped (star())
         p.star_worth = p.rig.lure == "challenge" ? star_worth(*game, bite.fish.id, bite.fish.quality) : 0;
         p.stars_paid = 0, p.star_time = 0;
         bite.stars = p.star_seed = std::uint32_t(random_());
-        if (bite.bag > 0) p.ledger.grant_item("luck_moneybag", float(bite.bag), bite.bag_quality);
         out.emplace_back(id, Variant::dictionary({{"type", "bite"}, {"d", pack_bite(bite)}}));
         tell_bait(id, p, p.rig.bait);  // after the bite, which uses some
     }
     return out;
+}
+
+bool Referee::landed(std::uint64_t id) {
+    const auto found = players_.find(id);
+    const GameData* game = data();
+    if (found == players_.end() || !game || !found->second.on_hook) return false;
+    Player& p = found->second;
+    const Bite bite = *std::exchange(p.on_hook, std::nullopt);
+    if (p.fought < p.least) return false;
+    p.cloud = bite.cloud;
+    for (int i = 0; i < (bite.twice ? 2 : 1); ++i)
+        p.ledger.grant_catch(*game, bite.fish.id, bite.fish.size, bite.fish.quality, bite.fish.xp);
+    const bool outside = p.zone == "main_zone" || p.zone == "tutorial_zone" || p.zone.starts_with("island_");
+    for (int i = 0; i < (bite.twice ? 2 : 1); ++i) p.ledger.caught(*game, bite.fish, dark_ && outside);
+    if (bite.bag > 0) p.ledger.grant_item("luck_moneybag", float(bite.bag), bite.bag_quality);
+    return true;
 }
 
 std::optional<Variant> Referee::roll(std::uint64_t id, const Variant& ask, const std::vector<Spot>& spots) {
@@ -530,7 +546,7 @@ int Referee::post(std::uint64_t from, std::uint64_t to, Variant& letter) {
     if (!items || !items->is_array() || sender == players_.end() || !game) return 0;
     int refused = 0;
     std::erase_if(items->items(), [&](const Variant& entry) {
-        if (!sender->second.ledger.send(entry, *game)) return ++refused, true;
+        if (!sender->second.ledger.send(entry)) return ++refused, true;
         if (const auto other = players_.find(to); other != players_.end()) {
             const Variant *id = entry.find("id"), *size = entry.find("size"), *quality = entry.find("quality");
             other->second.ledger.grant_item(id->as_string(), size ? float(size->as_real()) : 1,

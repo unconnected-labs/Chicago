@@ -48,13 +48,8 @@ void Game::fly_bobber() {
 }
 
 float Game::reel_speed() const {
-    constexpr float kSpeed[]{0, 0.1f, 0.24f, 0.4f, 0.7f, 1};
     const Variant* v = saves_.player().find("rod_speed");
-    float speed = kSpeed[std::clamp<std::int64_t>(v ? v->as_int() : 0, 0, 5)];
-    // fishing3.gd: (reel_mult + speed), quick jig on top of that, then reel_mult again
-    float mult = brew_.reel + speed;
-    if (lure_ == "quick") mult *= 1.25f;
-    return mult * brew_.reel - 1;
+    return reel_factor(v ? int(v->as_int()) : 0, brew_.reel, lure_ == "quick") - 1;
 }
 
 void Game::end_fishing() {
@@ -283,6 +278,8 @@ void Game::fish() {
             // the screen takes half a second to close and a half more goes by before the line comes
             // in
             if (reel_->over()) timer_ = reel_->won() ? 60 : 108;
+            // the host hands the fish over now, ahead of the wallet that shows it
+            if (reel_->over() && reel_->won()) session_.send_landed();
             break;
         }
         reel_screen_->step(&*reel_, false, false);

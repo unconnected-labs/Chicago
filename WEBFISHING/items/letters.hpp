@@ -36,6 +36,7 @@ public:
     bool center(const std::string& kind, const Variant& player, const GameData& game, float width, float height,
                 float& x, float& y, int nth = 0) const;
     // everyone a letter can go to, the player first
+    // you come first, then everyone a letter can go to
     void set_people(std::vector<Recipient> people) { people_ = std::move(people); }
     bool writing() const { return page_ != Page::List; }  // a paper is up
     void shut() { page_ = Page::List, doomed_ = -1, open_ = 0; }

@@ -78,9 +78,26 @@ Brewed brewed(const std::string& kind) {
     if (kind == "fizz") return {0, 2, 2, 0, 900};
     if (kind == "bounce") return {0, 2, 2, 0, 1200};
     if (kind == "bounce_big") return {0, 4, 3.5f, 0, 600};
-    if (kind == "catch") return {0, 0, 0, 1.15f, 18000};
-    if (kind == "catch_big" || kind == "catch_deluxe") return {0, 0, 0, 1.3f, 18000};
+    if (kind == "catch") return {0, 0, 0, 1.15f, 18000, 1.25f};
+    if (kind == "catch_big" || kind == "catch_deluxe") return {0, 0, 0, 1.3f, 18000, 1.45f};
     return {};
+}
+
+namespace {
+float line_speed(float difficulty) { return std::max(0.25f - difficulty * 0.001f, 0.09f); }
+}  // namespace
+
+float reel_factor(int rod_speed, float brew, bool quick) {
+    constexpr float kSpeed[]{0, 0.1f, 0.24f, 0.4f, 0.7f, 1};
+    // fishing3.gd: (reel_mult + speed), quick jig on top of that, then reel_mult again
+    float mult = brew + kSpeed[std::clamp(rod_speed, 0, 5)];
+    if (quick) mult *= 1.25f;
+    return mult * brew;
+}
+
+int fastest_reel(float difficulty, float factor) {
+    // a second of struggling, the 3 2 1, then the line with nothing in the way
+    return 60 + 120 + int(Reel::kEnd / (line_speed(difficulty) * factor));
 }
 
 // player.gd _on_fish_timer_timeout, from the pool to the quality
@@ -465,7 +482,7 @@ Reel::Reel(float d, int damage, std::mt19937& random, float rod_speed, bool pati
     thrash_max_ = std::max(1, int(280 - 14 * d));
     thrash_min_ = d < 2 ? 99999 : int(100 - 3.6f * d);
     thrash_wait_ = 999;
-    speed_ = std::max(0.25f - d * 0.001f, 0.09f) * (1 + rod_speed);
+    speed_ = line_speed(d) * (1 + rod_speed);
     bad_speed_ = std::max(0.15f - d * 0.001f, 0.1f);
 }
 

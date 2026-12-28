@@ -40,8 +40,13 @@ std::string lure_effect(const std::string& lure);
 // what drinking a potion item does (player.gd _consume_item). "" if it isnt one
 std::string brew_of(const std::string& item);
 // the parts the server checks too, frames are at 60 hz
-struct Brewed { float speed = 0, jump = 0, dive = 0, chance = 0; int frames = 0; };
+struct Brewed { float speed = 0, jump = 0, dive = 0, chance = 0; int frames = 0; float reel = 1; };
 Brewed brewed(const std::string& kind);
+
+// how much faster than a bare rod it reels: the rods speed level, a catch drink, the quick jig
+float reel_factor(int rod_speed, float brew, bool quick);
+// no fight can end in fewer frames than this, from the bite
+int fastest_reel(float difficulty, float factor);
 
 // QUALITY_DATA "color", for borders
 inline constexpr Color kQualityColors[]{{0, 0, 0, 0},         {0.835f, 0.667f, 0.451f, 1}, {0.643f, 0.616f, 0.612f, 1},

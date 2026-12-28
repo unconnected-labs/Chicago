@@ -532,6 +532,10 @@ void Session::send_star(int id) {
     if (mode_ == Mode::Joined) send(host_id_, V::dictionary({{"type", "star"}, {"i", std::int64_t(id)}}), true);
 }
 
+void Session::send_landed() {
+    if (mode_ == Mode::Joined) send(host_id_, V::dictionary({{"type", "landed"}}), true);
+}
+
 void Session::send_line(const Variant& line) {
     if (mode_ != Mode::Joined) return;
     V message = line;
@@ -925,6 +929,8 @@ void Session::from_client(std::uint64_t from, const std::string& type, const V& 
         if (referee_) referee_->star(from, message.find("i") ? int(message.find("i")->as_int()) : 0);
     } else if (type == "line") {
         if (referee_) referee_->line(from, message);
+    } else if (type == "landed") {
+        if (referee_ && !referee_->landed(from)) send(from, V::dictionary({{"type", "refused"}}), true);
     } else if (type == "roll") {
         SpotField field;
         field.unpack(spots_);
@@ -991,9 +997,9 @@ void Session::from_client(std::uint64_t from, const std::string& type, const V& 
         V letter = *sent;
         const V* data = &letter;
         const std::uint64_t to = std::uint64_t(number(message, "to"));
+        if (to == from) return;  // no writing to yourself
         if (referee_ && referee_->post(from, to, letter) > 0)
             send(from, V::dictionary({{"type", "refused"}}), true);
-        if (to == from) return;  // to themselves, theyve got it already
         if (to == id_ && !dedicated_)
             out.push_back({NetEvent::Mail, from, {}, *data});
         else if (std::any_of(players_.begin(), players_.end(), [&](const NetPlayer& p) { return p.id == to; }))
