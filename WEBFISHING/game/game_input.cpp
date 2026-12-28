@@ -264,7 +264,7 @@ void Game::event(const SDL_Event& event) {
         if (event.button.button == SDL_BUTTON_LEFT && primary_) primary_ = false, released_ = true;
         if (event.button.button == SDL_BUTTON_RIGHT) secondary_ = false;
         if (event.button.button == SDL_BUTTON_MIDDLE) mouse_look_ = false;
-        return;
+        if (!ticket_->is_open()) return;  // it has to hear the let go too
     }
     if (ticket_->is_open() && !paused_) {
         if (event.type == SDL_EVENT_MOUSE_MOTION) ticket_->move(event.motion.x / scale_, event.motion.y / scale_);

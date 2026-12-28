@@ -28,7 +28,7 @@ basically webfishing but without godot. c++20, vulkan (with opengl for the older
 
 ## controller
 
-sticks walk and look. in menus and while reeling the left one is a mouse and the right one scrolls.
+sticks walk and look. in menus, while reeling and on scratch offs the left one is a mouse (hold A to scratch) and the right one scrolls.
 
 push the left stick the same way twice to sprint, like minecraft. on a skateboard the left stick steers and picks the trick. if your controller has a gyro (playstation, switch) you can tilt it to move your head, and click the left stick to swap to your hips and back, like littlebigplanet. turn it off with Gyro Look in the settings.
 

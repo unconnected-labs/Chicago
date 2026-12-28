@@ -9,8 +9,8 @@ bool Game::walking_controls() const {
 }
 
 bool Game::pad_walking() const {
-    // reeling is all pointing and clicking
-    return active_ && walking_controls() && state_ != State::Reeling;
+    // reeling and scratching are all pointing and clicking
+    return active_ && walking_controls() && state_ != State::Reeling && !ticket_->is_open();
 }
 
 void Game::pad_look(float yaw, float pitch) {
