@@ -895,7 +895,7 @@ bool Session::allowed(std::uint64_t from, const std::string& type) {
                     : type == "chat"  ? m.chat.take(8)
                     : type == "mail"  ? m.mail.take(6)
                     : type == "chalk" ? m.chalk.take(60)
-                    : type == "wallet" ? m.wallet.take(20)
+                    : type == "wallet" ? m.wallet.take(400)
                                       : m.other.take(30);
     if (!ok && ++m.strikes > 600) {
         refuse(from, "Sending too much.");
@@ -1158,7 +1158,9 @@ std::vector<NetEvent> Session::update(float dt) {
             const std::pair<Limit*, std::pair<float, float>> rates[]{
                 {&m.state, {30, 60}}, {&m.input, {60, 120}}, {&m.chat, {2, 8}},
                 {&m.mail, {1, 6}},    {&m.chalk, {20, 60}},  {&m.other, {10, 30}},
-                {&m.voice, {60, 60}}};
+                {&m.voice, {60, 60}},
+                // a big bag comes in a couple hundred pieces
+                {&m.wallet, {5, 400}}};
             for (const auto& [limit, rate] : rates)
                 if (limit->left >= 0) limit->left = std::min(limit->left + rate.first * dt, rate.second);
             m.punched = std::max(m.punched - dt, 0.0f);

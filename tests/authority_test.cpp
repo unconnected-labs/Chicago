@@ -552,6 +552,15 @@ int main() {
         refused = false;
         client.send_wallet(save);
         CHECK(pump([&] { return refused; }));
+        // an evening of buying and selling: still being listened to
+        for (int i = 0; i < 40; ++i) {
+            save.set("money", std::int64_t(99999 - i));
+            client.send_wallet(save);
+        }
+        save.set("money", std::int64_t(999999));
+        refused = false;
+        client.send_wallet(save);
+        CHECK(pump([&] { return refused; }));
     }
 
     // and in the clock: ten seconds of keys sent at once move a second or two
