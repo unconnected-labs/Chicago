@@ -84,7 +84,9 @@ void draw_tooltip(std::vector<Quad>& out, const Font& font, const std::string& h
             left += font.width(name);
             text.erase(0, colon);
         }
-        font.draw(out, text, left * scale, top, kTan);
+        // a price you can pay is green (shop_button.gd)
+        const bool price = text.rfind("Costs $", 0) == 0 && text.find("Cannot") == std::string::npos;
+        font.draw(out, text, left * scale, top, price ? rgb(0.643f, 0.667f, 0.224f) : kTan);
     }
     if (!footer.empty())
         font.draw(out, footer, (x + 16) * scale, (y + 52 + lines.size() * font.height()) * scale,

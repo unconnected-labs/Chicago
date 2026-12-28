@@ -122,6 +122,8 @@ std::vector<ShopScreen::Heading> ShopScreen::headings(const Variant& player, con
                     b.name = item_label(entry, found->second.name, found->second.uses_size, found->second.average_size);
                     b.quality = int(quality);
                     b.body = found->second.description;
+                    // button_sell.gd gets the same line as anything bought: what its worth
+                    if (b.cost > 0) b.body += "\nCosts $" + std::to_string(b.cost);
                     place(std::move(b));
                     break;
                 }
