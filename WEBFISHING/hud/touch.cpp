@@ -35,7 +35,7 @@ void TouchPad::set_scale(float scale) {
     font_ = std::make_unique<Font>(renderer_, game_ + "Assets/Themes/accid___.ttf", 40, 2, scale);
 }
 
-float TouchPad::radius(Button b) { return b == kJump ? 125 : b == kSprint ? 95 : 75; }
+float TouchPad::radius(Button b) { return b == kJump ? 125 : b == kSprint ? 95 : b == kGyro ? 62 : 75; }
 
 void TouchPad::centre(Button b, float width, float height, float& x, float& y) {
     switch (b) {
@@ -43,12 +43,14 @@ void TouchPad::centre(Button b, float width, float height, float& x, float& y) {
     case kSprint: x = width - 450, y = height - 150; return;
     case kSneak: x = width - 420, y = height - 390; return;
     case kMic: x = width - 380, y = height - 590; return;
+    case kGyro: x = width - 165, y = height - 670; return;
     default: x = width - 170, y = height - 490; return;  // meow
     }
 }
 
 bool TouchPad::shown(Button b) const {
     if (b == kMic) return mic_;  // fishing too
+    if (b == kGyro) return walking_ && gyro_ && !flying_;
     return walking_ && (b != kSneak || !flying_);
 }
 
@@ -172,7 +174,7 @@ void TouchPad::draw(std::vector<Quad>& out, float width, float height) {
         disc(x + kx * kReach, y + ky * kReach, 60, faded(kGreen, 0.95f));
     }
     // the game's own little cats say what each does
-    constexpr const char* kIcons[kButtons]{"effect_icons9", "effect_icons1", "effect_icons9", "ui_buttons10", ""};
+    constexpr const char* kIcons[kButtons]{"effect_icons9", "effect_icons1", "effect_icons9", "ui_buttons10", "", ""};
     for (int i = 0; i < kButtons; ++i) {
         const Button b = Button(i);
         if (!shown(b)) continue;
@@ -190,8 +192,8 @@ void TouchPad::draw(std::vector<Quad>& out, float width, float height) {
         disc(x, y, r, faded(kCream, 0.9f));
         // the bark's cat is drawn dark, for a light ground
         disc(x, y, r - 10, faded(b == kMeow ? (lit ? kCream : kTan) : lit ? kOlive : kGreen, 0.92f));
-        if (flying_ && (b == kJump || b == kSprint)) {
-            const std::string name = b == kJump ? "UP" : "DOWN";
+        if (b == kGyro || (flying_ && (b == kJump || b == kSprint))) {
+            const std::string name = b == kGyro ? hips_ ? "HIPS" : "NECK" : b == kJump ? "UP" : "DOWN";
             font_->draw(out, name, std::round((x - font_->width(name) / 2) * scale_),
                         std::round((y - font_->height() / 2) * scale_), kCream);
             continue;

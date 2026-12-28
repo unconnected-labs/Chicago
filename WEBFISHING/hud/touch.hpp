@@ -15,7 +15,7 @@ void draw_mic(std::vector<Quad>& out, float scale, float x, float y, float size,
 
 class TouchPad {
 public:
-    enum Button { kJump, kSprint, kSneak, kMeow, kMic, kButtons };
+    enum Button { kJump, kSprint, kSneak, kMeow, kMic, kGyro, kButtons };
     struct Result {
         int pressed = -1, released = -1;  // a buton
         float look_x = 0, look_y = 0;     // how far the looking finger went, virtual units
@@ -34,6 +34,8 @@ public:
     // the microphone, there only in a lobby with voice chat on
     void mic(bool there, bool muted) { mic_ = there, muted_ = muted; }
     bool talking() const { return held(kMic); }
+    // the neck or hips button, on a phone with a gyroscope
+    void gyro(bool there, bool hips) { gyro_ = there, hips_ = hips; }
     // true once, when a finger has rested on the glass long enough to be holding the action down
     bool hold();
 
@@ -73,6 +75,7 @@ private:
     float scale_ = 0;
     std::map<std::string, TextureId> icons_;
     bool mic_ = false, muted_ = false;
+    bool gyro_ = false, hips_ = false;
     bool walking_ = true, no_stick_ = false, flying_ = false, sneaking_ = false, running_ = false;
     float from_x_ = 0, from_y_ = 0, to_x_ = 0, to_y_ = 0;  // the stick
 };

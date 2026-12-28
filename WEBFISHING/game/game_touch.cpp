@@ -17,6 +17,25 @@ void Game::pad_look(float yaw, float pitch) {
     if (doors_.busy()) return;
     if (!eyes_on_line()) camera_yaw_ -= yaw;
     camera_pitch_ = std::clamp(camera_pitch_ - pitch, -80 * kPi / 180, 80 * kPi / 180);
+    // moving the camera by the stick brings the head back to the middle
+    if (yaw != 0 || pitch != 0) neck_ = neck_ * 0.85f, hips_ = hips_ * 0.85f;
+}
+
+// about as far as each goes
+static Vec3 bent(Vec3 from, Vec3 by, Vec3 most) {
+    return {std::clamp(from.x + by.x, -most.x, most.x), std::clamp(from.y + by.y, -most.y, most.y),
+            std::clamp(from.z + by.z, -most.z, most.z)};
+}
+
+void Game::pad_gyro(Vec3 by) {
+    if (doors_.busy()) return;
+    if (gyro_hips_) hips_ = bent(hips_, by, {0.6f, 0.8f, 0.7f});
+    else neck_ = bent(neck_, by, {0.8f, 1.2f, 0.5f});
+}
+
+void Game::gyro_swap() {
+    gyro_hips_ = !gyro_hips_;
+    pad_pose_rest();  // the one you leave goes back
 }
 
 void Game::pad_hotbar(int way) {
@@ -35,7 +54,7 @@ void Game::pad_hotbar(int way) {
     }
 }
 
-bool Game::sprinting() const { return held("move_sprint") || (touch_ && touch_->running()); }
+bool Game::sprinting() const { return held("move_sprint") || pad_run_ || (touch_ && touch_->running()); }
 
 // 0 meows, 1 hisses, 2 purrs: by the keys held, or by what is switched on
 int Game::voice_kind() const {
@@ -92,6 +111,7 @@ void Game::touch_frame() {
     if (!touch_) return;
     touch_->show(walking_controls(), freecam_);
     touch_->mic(mic_there(), !mic_live());
+    touch_->gyro(phone_gyro_, gyro_hips_);
     touch_->hide_stick(state_ == State::Reeling);
     if (touch_->hold() && !freecam_ && walking_controls()) act(true);
     // held still on it: what the right mouse button does there
@@ -186,6 +206,7 @@ bool Game::touch(const SDL_Event& event) {
         else jump_ = true;
         break;
     case TouchPad::kSneak: touch_->sneak(!touch_->sneaking()); break;
+    case TouchPad::kGyro: gyro_swap(); break;
     case TouchPad::kMic:
         toggle_voice_mute();  // open mic only, push to talk is held
         break;
@@ -198,6 +219,8 @@ bool Game::touch(const SDL_Event& event) {
     }
     if (walking_controls()) {
         const float per_unit = options_.slider[kSensitivity] / 1000.0f * kPi / 180 * 3;
+        // turning the camera by a finger brings the head back, as the right stick does
+        if (did.look_x != 0 || did.look_y != 0) neck_ = neck_ * 0.85f, hips_ = hips_ * 0.85f;
         if (!eyes_on_line()) camera_yaw_ -= did.look_x * per_unit;
         camera_pitch_ = std::clamp(camera_pitch_ - did.look_y * per_unit, -80 * kPi / 180, 80 * kPi / 180);
         zoom_ = std::clamp(zoom_ - did.zoom / 60, 0.0f, 20.0f);

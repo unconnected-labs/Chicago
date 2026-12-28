@@ -217,6 +217,8 @@ void Game::move() {
 
     // in first person the body faces and bends where the eyes look
     input_.look += ((first_person() ? camera_pitch_ : 0.0f) - input_.look) * 0.3f;
+    input_.neck = input_.neck + (neck_ - input_.neck) * 0.3f;
+    input_.hips = input_.hips + (hips_ - input_.hips) * 0.3f;
     if (riding) {
     } else if (eyes_on_line()) {
         camera_yaw_ = lerp_angle(camera_yaw_, yaw_, 0.3f);  // the line is out, only up and down

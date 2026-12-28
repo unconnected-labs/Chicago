@@ -15,7 +15,7 @@ public:
     // what our made up events say they came from
     static constexpr Uint32 kId = 0x50414421;
 
-    Gamepad(Game& play, const Options& options) : play_(play), options_(options) {}
+    Gamepad(Game& play, const Options& options);
     ~Gamepad();
 
     // every event goes past here: pads come and go, buttons act, a real mouse takes over again
@@ -38,6 +38,7 @@ private:
         Uint8 mouse = 0;
     };
 
+    void gyro(const float (&rate)[3], float dt);  // radians a second about across, up, toward you
     bool walking() const;
     void button(int which, bool down);
     Held press(int which);
@@ -55,6 +56,10 @@ private:
     bool active_ = false, down_ = false;
     int left_ = 0;  // buttons holding the left mouse button down
     float x_ = 0, y_ = 0, wide_ = 0, tall_ = 0, wheel_wait_ = 0;
+    float tap_ = 0, rest_ = 0;  // time left for the second tap, how long the stick has rested
+    bool posed_ = false;        // the pads gyro has moved them
+    SDL_Sensor* phone_ = nullptr;  // the phones own gyroscope
+    bool pushed_ = false, running_ = false;
 };
 
 }  // namespace chicago

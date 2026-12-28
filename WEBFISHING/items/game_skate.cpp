@@ -72,9 +72,9 @@ void Game::stop_skate(bool fall) {
     }
 }
 
-// the keys, or on a phone the thumb stick pushed that way
+// the keys, or a phones or controllers thumb stick pushed that way
 bool Game::skate_way(const char* action, float right, float down) const {
-    if (held(action)) return true;
+    if (held(action) || pad_x_ * right + pad_y_ * down > 0.5f) return true;
     if (!touch_) return false;
     float x = 0, y = 0;
     touch_->stick(x, y);

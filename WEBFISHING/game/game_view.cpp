@@ -215,6 +215,11 @@ void Game::build_actors() {
                                      skate_.pose);
         else
             characters_->draw(frame_, appearance(), anim_, input_, body_.position, yaw_, tackle_);
+    } else if (skate_.board >= 0) {  // first person: no body, only what it has with it
+        characters_->draw_skater(frame_, appearance(), anim_, input_, body_.position, yaw_, skate_.board, skate_.pose,
+                                 false);
+    } else {
+        characters_->draw_held(frame_, appearance(), anim_, input_, body_.position, yaw_, tackle_);
     }
     draw_sparks(frame_);
     std::vector<const Remote*> shown;
@@ -247,7 +252,9 @@ void Game::build_actors() {
         }
         characters_->draw_beam(frame_, lens, way * (1 / length(way)), dark * power);
     };
-    if (torch_lit_ && !self_hidden()) torch(anim_, input_, body_.position, yaw_, tackle_.held, torch_power());
+    // in first person only one in the hand, a worn one would be in the face
+    const bool in_hand = tackle_.held == "flashlight" || tackle_.held == "flashlight_dead" || tackle_.held == "lantern";
+    if (torch_lit_ && (!self_hidden() || in_hand)) torch(anim_, input_, body_.position, yaw_, tackle_.held, torch_power());
     for (const auto& [id, r] : others_)
         if (r.placed && r.zone == zone_ && r.torch && !blocked_ids_.count(id))
             torch(r.anim, r.input, r.position, r.yaw, r.tackle.held, r.torch_power);
@@ -308,7 +315,7 @@ void Game::build_actors() {
     }
     characters_->set_time(spray_);
     characters_->set_view(right_, up_, float(SDL_GetTicks()) * 0.001f);
-    if (!self_hidden()) held_picture(carried_picture(), flop_, anim_, input_, body_.position, yaw_);
+    held_picture(carried_picture(), flop_, anim_, input_, body_.position, yaw_);
     for (const auto& [id, r] : others_)
         if (r.placed && r.zone == zone_ && !blocked_ids_.count(id) && seen(r.position, 6))
             held_picture(r.carried, r.flop, r.anim, r.input, r.position, r.yaw);
@@ -317,7 +324,7 @@ void Game::build_actors() {
     draw_doodles();
     fish_pictures();
     // the beep light sits on the detectors grip, a bit toward the camera so the paw dont cover it
-    if (dot_ > 0.02f && detecting() && !self_hidden()) {
+    if (dot_ > 0.02f && detecting()) {
         const Vec3 grip = characters_->hand(anim_, input_, body_.position, yaw_) - Vec3{0, 0.045f, 0};
         characters_->draw_sprite(frame_, grip + (eye_ - grip) * (0.16f / std::max(length(eye_ - grip), 0.2f)), 0.08f, 28,
                                  {1, 0, 0.192157f, dot_});

@@ -127,6 +127,13 @@ void Game::net(const NetEvent& event) {
         r.input.sitting = number("x") != 0;
         r.input.wagging = number("wa") != 0;
         r.pitch = std::clamp(float(number("lk")), -1.4f, 1.4f);
+        auto posed = [&](const char* key) {
+            const Variant* v = event.data.find(key);
+            if (!v || v->type() != Variant::kVector3 || !std::isfinite(v->x() + v->y() + v->z())) return Vec3{};
+            auto held = [](float a) { return std::clamp(a, -1.2f, 1.2f); };
+            return Vec3{held(v->x()), held(v->y()), held(v->z())};
+        };
+        r.neck = posed("nk"), r.hips = posed("hp");
         skate_heard(r, std::clamp(int(number("sk")), 0, 5) - 1, std::max(int(number("sa")), 0), int(number("sf")));
         if (r.board >= 0) {
             r.pose.teeter = std::clamp(number("st"), -1.0f, 1.0f);

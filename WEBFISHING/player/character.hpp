@@ -52,6 +52,7 @@ struct AnimInput {
     float size = 1;     // the shrinking and growing brews
     float arm = 0;      // the held item's arm_value: how the arms carry it
     bool hurry = false;  // reeling in with sprint held
+    Vec3 neck{}, hips{};  // a controllers gyro: radians up, left and tipped left
     float look = 0;      // radians up (first person): torso and head bend to it
     bool skating = false;
     // the rider's stance, each 0 to 1 but for the turn of the shoulders
@@ -162,7 +163,8 @@ public:
     // a rider and the board under them, rolling towards `yaw`
     void stance_bone(Xform& bone, const std::string& name, const AnimInput& in, float clock) const;
     void draw_skater(FrameMesh& out, const Appearance& look, const Animator& anim, const AnimInput& input, Vec3 at,
-                     float yaw, int board, const SkatePose& pose) const;
+                     float yaw, int board, const SkatePose& pose,
+                     bool rider_shown = true) const;
     // one of the converted skate park's models (assets/mods/skate.bin)
     void draw_model(FrameMesh& out, const std::string& name, const Xform& place, int frame = 0) const;
     // a flat pic of the park's facing the eye: a bubble, a heart, the gauge
@@ -212,6 +214,9 @@ public:
     // appends one character standing at `at` (its origin) facing `yaw`
     void draw(FrameMesh& out, const Appearance& look, const Animator& anim, const AnimInput& input, Vec3 at,
               float yaw, const Tackle& tackle, const Xform& body = {}) const;
+    // only what is in the hand, with its line and bobber: what first person sees of themself
+    void draw_held(FrameMesh& out, const Appearance& look, const Animator& anim, const AnimInput& input, Vec3 at,
+                   float yaw, const Tackle& tackle) const;
     // the same colour its title has in the original's name tag
     std::string title(const Appearance& look) const;
 
@@ -220,6 +225,8 @@ public:
     std::size_t bone_count() const { return bones_.size(); }
 
 private:
+    void draw_held(FrameMesh& out, const Appearance& look, const Animator& anim, const AnimInput& input, Vec3 at,
+                   float yaw, const Tackle& tackle, const std::vector<Xform>& bones, const Xform& skeleton) const;
     struct PackMaterial { float color[4]; int tex; bool cull, unshaded, flag, water = false, glow = false; };
     Material water_{};  // the zone's sea, lent to wells and toilets
     bool has_water_ = false;

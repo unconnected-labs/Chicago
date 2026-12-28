@@ -14,6 +14,9 @@ namespace {
 // the triggers are sticks to SDL, buttons to us
 constexpr int kLeftTrigger = 100, kRightTrigger = 101;
 constexpr float kDead = 0.2f;
+// minecrafts sprint: forward, back to the middle, forward again this soon
+constexpr float kTapGap = 0.35f, kForward = 0.6f, kResting = 0.25f;
+constexpr float kGyroGain = 1.5f, kGyroStill = 0.05f;  // turn for a turn of the pad. a resting ps4 one reads 0.035
 
 // a stick, -1 to 1 each way, nothing while it only drifts
 void stick(SDL_Gamepad* pad, SDL_GamepadAxis across, SDL_GamepadAxis down, float& x, float& y) {
@@ -26,7 +29,27 @@ void stick(SDL_Gamepad* pad, SDL_GamepadAxis across, SDL_GamepadAxis down, float
 
 }  // namespace
 
+Gamepad::Gamepad(Game& play, const Options& options) : play_(play), options_(options) {
+#if defined(__ANDROID__) || defined(SDL_PLATFORM_IOS)
+    if (!SDL_InitSubSystem(SDL_INIT_SENSOR)) return;
+    int count = 0;
+    SDL_SensorID* ids = SDL_GetSensors(&count);
+    for (int i = 0; ids && i < count && !phone_; ++i)
+        if (SDL_GetSensorTypeForID(ids[i]) == SDL_SENSOR_GYRO) phone_ = SDL_OpenSensor(ids[i]);
+    SDL_free(ids);
+#endif
+}
+
+// tilting and turning it moves the neck or the hips, the camera stays
+void Gamepad::gyro(const float (&rate)[3], float dt) {
+    const float usual = float(Options{}.slider[kSensitivity]);
+    const float gain = kGyroGain * dt * float(options_.slider[kSensitivity]) / std::max(usual, 1.0f);
+    auto moved = [&](float r) { return std::abs(r) < kGyroStill ? 0.0f : r * gain; };
+    play_.pad_gyro({moved(rate[0]), moved(rate[1]), moved(rate[2])});
+}
+
 Gamepad::~Gamepad() {
+    if (phone_) SDL_CloseSensor(phone_);
     for (const auto& [id, pad] : pads_) SDL_CloseGamepad(pad);
 }
 
@@ -101,7 +124,9 @@ Gamepad::Held Gamepad::press(int which) {
     case SDL_GAMEPAD_BUTTON_NORTH: return key(SDL_SCANCODE_TAB);  // the backpack
     case SDL_GAMEPAD_BUTTON_START: return key(SDL_SCANCODE_ESCAPE);
     case SDL_GAMEPAD_BUTTON_BACK: return key(bound("chicago_talk"));
-    case SDL_GAMEPAD_BUTTON_LEFT_STICK: return key(bound("move_sprint"));
+    case SDL_GAMEPAD_BUTTON_LEFT_STICK:  // what the gyro moves, as littlebigplanet does
+        if (walk && options_.choice[kGyro] != 0) play_.gyro_swap();
+        return {};
     case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return walk ? key(SDL_SCANCODE_F5) : Held{};  // first person
     case SDL_GAMEPAD_BUTTON_DPAD_UP: return key(SDL_SCANCODE_C);     // the emote wheel, held
     case SDL_GAMEPAD_BUTTON_DPAD_DOWN: return key(SDL_SCANCODE_B);   // the tacklebox
@@ -146,7 +171,10 @@ void Gamepad::let_go() {
 void Gamepad::event(const SDL_Event& event) {
     switch (event.type) {
     case SDL_EVENT_GAMEPAD_ADDED:
-        if (SDL_Gamepad* pad = SDL_OpenGamepad(event.gdevice.which)) pads_[event.gdevice.which] = pad;
+        if (SDL_Gamepad* pad = SDL_OpenGamepad(event.gdevice.which)) {
+            pads_[event.gdevice.which] = pad;
+            if (SDL_GamepadHasSensor(pad, SDL_SENSOR_GYRO)) SDL_SetGamepadSensorEnabled(pad, SDL_SENSOR_GYRO, true);
+        }
         break;
     case SDL_EVENT_GAMEPAD_REMOVED:
         if (const auto found = pads_.find(event.gdevice.which); found != pads_.end()) {
@@ -189,6 +217,24 @@ void Gamepad::update(float dt, float wide, float tall) {
     if (lx != 0 || ly != 0 || rx != 0 || ry != 0) active_ = true;
     if (wide != wide_ || tall != tall_) wide_ = wide, tall_ = tall, x_ = wide / 2, y_ = tall / 2;
     play_.pad_move(0, 0);
+    // tapped forward twice: sprinting until the stick comes back
+    tap_ = std::max(tap_ - dt, 0.0f);
+    const bool forward = -ly > kForward;
+    // swung to another side it stays, its only let go once it rests a moment (not just crossing the middle)
+    rest_ = std::hypot(lx, ly) < kResting ? rest_ + dt : 0.0f;
+    if (rest_ > 0.12f) running_ = false;
+    if (-ly < kResting) pushed_ = false;
+    else if (forward && !pushed_) running_ = running_ || tap_ > 0, pushed_ = true, tap_ = kTapGap;
+    const bool tilts = options_.choice[kGyro] != 0;
+    play_.phone_gyro(phone_ && tilts && !active_);
+    if (!tilts || (posed_ && !active_)) play_.pad_pose_rest(), posed_ = false;
+    float rate[3]{};  // about the screens across, up and toward-you axes
+    if (phone_ && tilts && !active_ && play_.pad_walking() && SDL_GetSensorData(phone_, rate, 3)) {
+        // the sensor goes by the phone stood upright, the game is on its side
+        const bool flipped = SDL_GetCurrentDisplayOrientation(SDL_GetPrimaryDisplay()) == SDL_ORIENTATION_LANDSCAPE_FLIPPED;
+        const float across = flipped ? rate[1] : -rate[1], up = flipped ? -rate[0] : rate[0];
+        gyro({across, up, rate[2]}, dt);
+    }
     if (!active_) return;
 
     if (play_.pad_wheel()) {
@@ -197,7 +243,7 @@ void Gamepad::update(float dt, float wide, float tall) {
         y_ = tall / 2 + std::clamp(ly + ry, -1.0f, 1.0f) * tall * 0.22f;
     } else if (walking()) {
         x_ = wide / 2, y_ = tall / 2;  // where clicks go, and where a menu finds the pointer
-        play_.pad_move(lx, ly);
+        play_.pad_move(lx, ly, running_);
         const float usual = float(Options{}.slider[kSensitivity]);
         const float turn = 2.8f * dt * float(options_.slider[kSensitivity]) / std::max(usual, 1.0f);
         const int invert = options_.choice[kInvert];
@@ -205,6 +251,11 @@ void Gamepad::update(float dt, float wide, float tall) {
         const float far = std::hypot(rx, ry);
         play_.pad_look(rx * far * turn * (invert == 1 || invert == 3 ? -1.0f : 1.0f),
                        ry * far * turn * (invert >= 2 ? -1.0f : 1.0f));
+        if (!tilts) return;
+        for (const auto& [id, pad] : pads_) {
+            float turned[3]{};
+            if (SDL_GetGamepadSensorData(pad, SDL_SENSOR_GYRO, turned, 3)) gyro(turned, dt), posed_ = true;
+        }
     } else {
         const float speed = tall * 1.2f * dt * std::hypot(lx, ly);
         const float was_x = x_, was_y = y_;

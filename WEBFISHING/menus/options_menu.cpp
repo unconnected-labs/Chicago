@@ -62,6 +62,8 @@ const ChoiceText& choice_text(int choice) {
          "rain. Hidden, the game never talks to Discord."},
         {"Microphone: ", {}, "Microphone",  // its items are whats plugged in
          "The microphone voice chat listens to. Default follows your system's choice."},
+        {"Gyro Look: ", {"Disabled", "Enabled"}, "Gyro Look",
+         "Controllers with a gyroscope move your head as you tilt and turn them. Click the left stick to swap to your hips."},
     }};
     return all[choice];
 }
@@ -224,6 +226,7 @@ OptionsMenu::Layout OptionsMenu::layout() const {
     } else if (tab_ == 1) {
         add(Row::Slider, kSensitivity, slider_row);
         add(Row::Choice, kInvert, row);
+        add(Row::Choice, kGyro, row);
         if (!thumbs_) {
             add(Row::Gap, 0, 16);
             add(Row::Heading, 2, row);

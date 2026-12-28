@@ -816,6 +816,8 @@ std::vector<Xform> Characters::pose(const Animator& a, const AnimInput& input) c
     if (input.skating) out = sample("idle", a.idle_time);
 
     std::vector<Xform> global(bones_.size());
+    Xform still;    // the pelvis as it was before a gyros hips swung it
+    Vec3 gone[2]{};  // and how far each hip went
     for (std::size_t i = 0; i < bones_.size(); ++i) {
         Xform local = bones_[i].rest * from_pose(out[i]);
         if (i == 1 && input.lean > 0.01f) {
@@ -825,14 +827,56 @@ std::vector<Xform> Characters::pose(const Animator& a, const AnimInput& input) c
             local = bones_[i].rest * back * from_pose(out[i]) * from_pose(out[i]);
         }
         global[i] = bones_[i].parent < 0 ? local : global[std::size_t(bones_[i].parent)] * local;
+        const std::string& name = bones_[i].name;
+        const bool hung = bones_[i].parent == 0;  // the torso and the two hips
+        const Vec3 hips = input.hips, neck = input.neck;
+        const bool hipped = hips.x != 0 || hips.y != 0 || hips.z != 0;
+        const float knees = std::min(0.55f, 0.6f * (std::abs(hips.x) + std::abs(hips.z)));
+        const Vec3 swung = global[i].o;
+        if (hipped && hung) global[i] = still * local;  // none of them turn with it
         if (input.skating) stance_bone(global[i], bones_[i].name, input, a.clock);
-        // looking up or down: the torso takes part of it and the head the rest
-        const float share = bones_[i].name == "torso" ? 0.45f : bones_[i].name == "head" ? 0.55f : 0.0f;
-        if (share > 0 && input.look != 0) {
-            const float c = std::cos(input.look * share), s = std::sin(input.look * share);
-            Xform bend = inverse(to_player_) * Xform{{1, 0, 0}, {0, c, s}, {0, -s, c}, {}} * to_player_;
+        // turns a bone about its own spot, in the players space
+        auto swing = [&](const Xform& by) {
+            Xform bend = inverse(to_player_) * by * to_player_;
             bend.o = global[i].o - bend.turn(global[i].o);
             global[i] = bend * global[i];
+        };
+        auto pitched = [](float a) { return Xform{{1, 0, 0}, {0, std::cos(a), std::sin(a)}, {0, -std::sin(a), std::cos(a)}, {}}; };
+        auto tipped = [](float a) { return Xform{{std::cos(a), std::sin(a), 0}, {-std::sin(a), std::cos(a), 0}, {0, 0, 1}, {}}; };
+        // the gyros hips, as littlebigplanet: only the bottom goes. it swings from the waist, the top stays
+        // where it was and the legs lean after it so the feet stay put
+        if (hipped && name == "pelvis") {
+            // the knees give with it, so it sits that much lower
+            const float leg = length(to_player_.turn(bones_[0].rest.o));
+            global[i].o = global[i].o - inverse(to_player_).turn({0, leg * (1 - std::cos(knees)), 0});
+            still = global[i];
+            const Vec3 waist = (global[i] * bones_[1].rest).o;
+            Xform by = inverse(to_player_) * Xform::yaw(hips.y, {0, 0, 0}) * pitched(hips.x) * tipped(-hips.z) * to_player_;
+            by.o = waist - by.turn(waist);
+            global[i] = by * global[i];
+        } else if (hipped && name == "torso") {
+            // the chest leans back against the hips and follows their twist a bit
+            swing(Xform::yaw(0.35f * hips.y, {0, 0, 0}) * pitched(0.3f * hips.x) * tipped(-0.25f * hips.z));
+        } else if (hipped && hung) {
+            gone[name == "hip.r"] = swung - global[i].o;
+            global[i].o = swung;  // the top of the leg goes with the hips
+        } else if (hipped && name.rfind("foot.", 0) == 0) {
+            swing(pitched(-2 * knees));  // the shin back under, as far again
+        } else if (hipped && name.rfind("leg.", 0) == 0) {
+            swing(pitched(knees));
+            // sheared from the top down, so the soles end up right where they were
+            const Vec3 moved = to_player_.turn(gone[name == "leg.r"]);
+            const float leg = length(to_player_.turn(bones_[0].rest.o));  // the pelvis is that far up
+            swing(Xform{{1, 0, 0}, {moved.x / leg, 1 + moved.y / leg, moved.z / leg}, {0, 0, 1}, {}});
+        }
+        // looking up or down, and the gyros neck: the torso goes part of the way and the head the rest
+        const bool head = name == "head";
+        if ((head || name == "torso") && (input.look != 0 || neck.x != 0 || neck.y != 0 || neck.z != 0)) {
+            const Xform chest = Xform::yaw(0.35f * neck.y, {0, 0, 0}) * pitched(0.45f * input.look + 0.3f * neck.x) *
+                                tipped(0.35f * neck.z);
+            // the head comes with the chests turn already, so thats taken off
+            swing(head ? Xform::yaw(neck.y, {0, 0, 0}) * pitched(input.look + neck.x) * tipped(neck.z) * inverse(chest)
+                       : chest);
         }
     }
     return global;
@@ -1086,6 +1130,16 @@ void Characters::draw(FrameMesh& out, const Appearance& look, const Animator& an
         out.materials.push_back(material({{1, 1, 1, 1}, tex, false, true}));
     }
 
+    draw_held(out, look, anim, input, at, yaw, tackle, bones, skeleton);
+}
+
+void Characters::draw_held(FrameMesh& out, const Appearance& look, const Animator& anim, const AnimInput& input, Vec3 at,
+                           float yaw, const Tackle& tackle) const {
+    draw_held(out, look, anim, input, at, yaw, tackle, pose(anim, input), stance(anim, input, at, yaw) * to_player_);
+}
+
+void Characters::draw_held(FrameMesh& out, const Appearance& look, const Animator& anim, const AnimInput& input, Vec3 at,
+                           float yaw, const Tackle& tackle, const std::vector<Xform>& bones, const Xform& skeleton) const {
     // the rod in the right hand, its bend between three baked poses
     Vec3 tip{};
     const auto in_hand = held_.find(tackle.held);

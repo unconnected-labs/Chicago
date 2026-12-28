@@ -79,8 +79,13 @@ public:
     // for a controller (game/pad.cpp)
     bool pad_walking() const;  // sticks walk and look. else one is a mouse
     bool pad_wheel() const { return active_ && wheel_; }
-    void pad_move(float x, float y) { pad_x_ = x, pad_y_ = y; }
+    void pad_move(float x, float y, bool run = false) { pad_x_ = x, pad_y_ = y, pad_run_ = run; }
     void pad_look(float yaw, float pitch);
+    // a gyro moves the head or the hips, not the camera. radians up, left and tipped left
+    void pad_gyro(Vec3 by);
+    void gyro_swap();  // neck to hips and back
+    void phone_gyro(bool there) { phone_gyro_ = there; }  // a button to swap with
+    void pad_pose_rest() { neck_ = hips_ = {}; }
     void pad_hotbar(int way);  // the next filled slot, either way
     bool wants_text() const {
         return active_ && (typing_ || labeler_->is_open() ||
@@ -152,6 +157,7 @@ private:
         Vec3 lamp_at{};  // a lantern they have set down
         float lamp_level = 0, lamp_power = 0, carried_power = 1, torch_power = 1;  // oil left, how bright
         float size = 1, pitch = 0;  // pitch: where their eyes look, first person
+        Vec3 neck{}, hips{};        // as their gyro has them
         int board = -1, count = 0;  // the board under them, and its moves seen
         SkatePose pose;
         Carried carried = {};
@@ -528,6 +534,9 @@ private:
     void click_at(float x, float y, std::uint8_t button);
     void toggle_freecam();
     float pad_x_ = 0, pad_y_ = 0;  // a controllers left stick
+    bool pad_run_ = false;         // and it was tapped forward twice
+    Vec3 neck_{}, hips_{};         // where its gyro has them
+    bool gyro_hips_ = false, phone_gyro_ = false;
     bool sprinting() const;  // the key, or the stick pushed to its rim
     void act(bool down);
     void pause_action(PauseMenu::Action action);

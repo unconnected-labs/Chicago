@@ -155,7 +155,7 @@ V pose(const V& from) {
     }
     for (const char* key : {"z", "e", "c", "h", "hi", "gp"})
         if (const V* v = from.find(key); v && v->type() == V::kString) out.set(key, v->as_string().substr(0, 64));
-    for (const char* key : {"p", "q", "b", "lp"})
+    for (const char* key : {"p", "q", "b", "lp", "nk", "hp"})
         if (const V* v = from.find(key); v && v->type() == V::kVector3 && std::isfinite(v->x() + v->y() + v->z()))
             out.set(key, *v);
     if (const V* v = from.find("o")) out.set("o", worn(*v));

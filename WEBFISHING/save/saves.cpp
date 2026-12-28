@@ -36,7 +36,7 @@ constexpr std::pair<Choice, const char*> kPlainChoices[]{
     {kChatFilter, "chat_filter"}, {kMailClose, "mail_close"}, {kAutoclick, "autoclick"},
     {kAltFont, "altfont"}, {kInvert, "mouse_invert"}, {kReelBars, "smooth_reel_bars"},
     {kVoice, "voice_chat"}, {kVoiceMode, "voice_mode"}, {kVoiceReach, "voice_reach"},
-    {kDiscord, "discord_status"}};  // ours
+    {kDiscord, "discord_status"}, {kGyro, "gyro_look"}};  // ours
 constexpr std::pair<Slider, const char*> kVolumes[]{
     {kMainVolume, "main_vol"}, {kSfxVolume, "sfx_vol"}, {kMusicVolume, "music_vol"},
     {kInstrumentVolume, "instrument_vol"}, {kVoiceVolume, "voice_vol"}};

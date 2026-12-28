@@ -459,7 +459,8 @@ void skate_ease(SkatePose& p) {
 }
 
 void Characters::draw_skater(FrameMesh& out, const Appearance& look, const Animator& anim, const AnimInput& input,
-                             Vec3 at, float yaw, int board, const SkatePose& pose) const {
+                             Vec3 at, float yaw, int board, const SkatePose& pose,
+                             bool rider_shown) const {
     constexpr float kDegree = 3.14159265f / 180;
     const bool left = pose.move == SkateMove::WallLeft, right = pose.move == SkateMove::WallRight;
     const bool manual = pose.move == SkateMove::Manual && pose.air < 0;
@@ -490,7 +491,7 @@ void Characters::draw_skater(FrameMesh& out, const Appearance& look, const Anima
     AnimInput stood = input;
     stood.crouch = pose.crouch, stood.spread = pose.spread, stood.twist = pose.twist;
     stood.kick = -1;
-    draw(out, look, anim, stood, at, yaw, {}, rider);
+    if (rider_shown) draw(out, look, anim, stood, at, yaw, {}, rider);
 
     if (board < 0 || board >= 5) return;
     // sliding or riding a wall the board stays in line with the way

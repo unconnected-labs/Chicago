@@ -376,7 +376,7 @@ void Game::step() {
         moods_.push_back({from, Vec3{flat * std::cos(turn), up, flat * std::sin(turn)} * (0.04f * roll(0.3f, 1)), 0,
                           4, 0.04f, 1, 11});
     };
-    if (!self_hidden()) radiant(tackle_.held, anim_, input_, body_.position, yaw_);
+    radiant(tackle_.held, anim_, input_, body_.position, yaw_);
     for (const auto& [id, r] : others_)
         if (r.placed && r.zone == zone_ && !blocked_ids_.count(id))
             radiant(r.tackle.held, r.anim, r.input, r.position, r.yaw);
@@ -448,6 +448,8 @@ void Game::step() {
             level_.slope(feet, r.input.slope_x, r.input.slope_z);
         r.input.size += (r.size - r.input.size) * 0.06f;
         r.input.look += (r.pitch - r.input.look) * 0.2f;
+        r.input.neck = r.input.neck + (r.neck - r.input.neck) * 0.2f;
+        r.input.hips = r.input.hips + (r.hips - r.input.hips) * 0.2f;
         r.anim.step(r.input);
         r.pose.since += kStep;
         if (r.pose.air >= 0) r.pose.air += kStep;
@@ -493,7 +495,7 @@ void Game::update(float dt, float mouse_x, float mouse_y, bool blocked) {
         Variant state = Variant::dictionary(
             {{"p", Variant::vector3(body_.position.x, body_.position.y, body_.position.z)},
              {"y", double(yaw_)}, {"z", zone_}, {"m", input_.moving}, {"v", input_.diving},
-             {"e", input_.emote}, {"f", input_.full}, {"r", tackle_.rod}, {"wa", input_.wagging}, {"lk", double(first_person() ? camera_pitch_ : 0.0f)}, {"ru", rank_ups_}, {"rk", ranked_}, {"sk", skate_.board + 1}, {"sa", skate_.count * 16 + int(skate_.pose.move)},
+             {"e", input_.emote}, {"f", input_.full}, {"r", tackle_.rod}, {"wa", input_.wagging}, {"lk", double(first_person() ? camera_pitch_ : 0.0f)}, {"nk", Variant::vector3(input_.neck.x, input_.neck.y, input_.neck.z)}, {"hp", Variant::vector3(input_.hips.x, input_.hips.y, input_.hips.z)}, {"ru", rank_ups_}, {"rk", ranked_}, {"sk", skate_.board + 1}, {"sa", skate_.count * 16 + int(skate_.pose.move)},
              {"sf", int(skate_.pose.air >= 0)}, {"st", double(skate_.pose.teeter)}, {"sl", double(skate_.pose.lean)},
              {"sp", double(skate_.pose.push)}, {"sq", double(skate_.pose.squash)}, {"g", double(tackle_.bend)},
              {"s", double(tackle_.line_drop)}, {"x", input_.sitting}, {"t", input_.busy}, {"c", input_.face}, {"h", tackle_.held}, {"k", punches_}, {"du", dusts_}, {"dl", thuds_}, {"ng", options_.choice[kPunchable] != 0}, {"rf", input_.hurry}, {"w", tackle_.ripple},

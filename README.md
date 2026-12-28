@@ -30,6 +30,8 @@ basically webfishing but without godot. c++20, vulkan (with opengl for the older
 
 sticks walk and look. in menus and while reeling the left one is a mouse and the right one scrolls.
 
+push forward twice to sprint, like minecraft. on a skateboard the left stick steers and picks the trick. if your controller has a gyro (playstation, switch) you can tilt it to move your head, and click the left stick to swap to your hips and back, like littlebigplanet. turn it off with Gyro Look in the settings.
+
 | button | walking | menus |
 |---|---|---|
 | A | jump | click |
@@ -37,7 +39,8 @@ sticks walk and look. in menus and while reeling the left one is a mouse and the
 | X | interact | right click |
 | Y | backpack | close backpack |
 | RT | cast | click |
-| LT / left stick click | sprint | right click |
+| LT | sprint | right click |
+| left stick click | gyro: neck or hips | |
 | LB / RB | hotbar | scroll |
 | right stick click | first person | |
 | d-pad | up: emotes, down: tacklebox, left: bark, right: props | |
@@ -45,6 +48,8 @@ sticks walk and look. in menus and while reeling the left one is a mouse and the
 | back | push to talk | |
 
 there's no on screen keyboard, so typing still needs a real one.
+
+phones with a gyroscope do the neck and hips too, tilt the phone and tap the NECK/HIPS button to swap.
 
 ## you need the game
 
