@@ -127,7 +127,8 @@ void RankPopup::draw(std::vector<Quad>& out, float width, float height, float sc
     auto write = [&](const std::string& s, float x, float y, Color c) {
         font_->draw(out, s, std::round(x * scale), std::round(y * scale), c);
     };
-    box(panel.grown(4, 4), rgb(0.352941f, 0.458824f, 0.352941f), 32);
+    box(panel.grown(4, 4), rgb(0.352941f, 0.458824f, 0.352941f), 32);  // only its rim shows
+    box(panel, rgb(1, 0.933333f, 0.835294f), 32);
     const Rect bar = part(0.2f, 0.5f, 0.98f, 0.875f);
     auto fill = [&](int value, Color c) {
         if (value > 0) box({bar.x - 2, bar.y, bar.w * std::min(float(value) / float(goal_), 1.0f) + 4, bar.h}, c, 12);
