@@ -297,7 +297,7 @@ void Game::bushes() {
                 leaf.spin = 235.1f * 3.14159265f / 180 * roll(-0.52f, 1.0f);
                 puffs_.push_back(leaf);
             }
-            if (leaves_ < 0) leaves_ = audio_.load(game_ + "Sounds/Old/leaves.ogg");
+            if (leaves_ < 0) leaves_ = audio_.load_voice(game_ + "Sounds/Old/leaves.ogg");  // say() takes these
             // unit_size 2.2, max_db -6, a pitch a tenth either way
             const float db = std::min(-6.0f, 20 * std::log10(2.2f / std::max(length(at - eye_), 0.1f)));
             audio_.say(leaves_, std::pow(10.0f, db / 20), roll(0.91f, 1.1f), Audio::kSfx, 7000, pan(at));
