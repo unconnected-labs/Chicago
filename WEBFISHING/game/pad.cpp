@@ -14,7 +14,7 @@ namespace {
 // the triggers are sticks to SDL, buttons to us
 constexpr int kLeftTrigger = 100, kRightTrigger = 101;
 constexpr float kDead = 0.2f;
-// minecrafts sprint: forward, back to the middle, forward again this soon
+// minecrafts sprint, any way: push, back to the middle, push the same way again this soon
 constexpr float kTapGap = 0.35f, kForward = 0.6f, kResting = 0.25f;
 constexpr float kGyroGain = 1.5f, kGyroStill = 0.05f;  // turn for a turn of the pad. a resting ps4 one reads 0.035
 
@@ -151,11 +151,14 @@ void Gamepad::button(int which, bool down) {
         if (found != held_.end()) return;
         active_ = true;
         held_[which] = press(which);
+        // square held turns a meow into a purr, as the walk key does
+        if (which == SDL_GAMEPAD_BUTTON_WEST) play_.pad_purr(true);
         return;
     }
     if (found == held_.end()) return;
     const Held was = found->second;
     held_.erase(found);
+    if (which == SDL_GAMEPAD_BUTTON_WEST) play_.pad_purr(false);
     if (was.key != SDL_SCANCODE_UNKNOWN) send_key(was.key, false);
     if (was.mouse) {
         if (was.mouse == SDL_BUTTON_LEFT) left_ = std::max(left_ - 1, 0);
@@ -217,14 +220,19 @@ void Gamepad::update(float dt, float wide, float tall) {
     if (lx != 0 || ly != 0 || rx != 0 || ry != 0) active_ = true;
     if (wide != wide_ || tall != tall_) wide_ = wide, tall_ = tall, x_ = wide / 2, y_ = tall / 2;
     play_.pad_move(0, 0);
-    // tapped forward twice: sprinting until the stick comes back
+    // tapped the same way twice: sprinting until the stick comes back
     tap_ = std::max(tap_ - dt, 0.0f);
-    const bool forward = -ly > kForward;
+    const float far = std::hypot(lx, ly);
     // swung to another side it stays, its only let go once it rests a moment (not just crossing the middle)
-    rest_ = std::hypot(lx, ly) < kResting ? rest_ + dt : 0.0f;
+    rest_ = far < kResting ? rest_ + dt : 0.0f;
     if (rest_ > 0.12f) running_ = false;
-    if (-ly < kResting) pushed_ = false;
-    else if (forward && !pushed_) running_ = running_ || tap_ > 0, pushed_ = true, tap_ = kTapGap;
+    if (far < kResting) {
+        pushed_ = false;
+    } else if (far > kForward && !pushed_) {
+        const int way = std::abs(lx) > std::abs(ly) ? (lx > 0 ? 1 : 3) : (ly > 0 ? 2 : 0);
+        running_ = running_ || (tap_ > 0 && way == way_);
+        pushed_ = true, tap_ = kTapGap, way_ = way;
+    }
     const bool tilts = options_.choice[kGyro] != 0;
     play_.phone_gyro(phone_ && tilts && !active_);
     if (!tilts || (posed_ && !active_)) play_.pad_pose_rest(), posed_ = false;

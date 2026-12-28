@@ -87,6 +87,7 @@ public:
     void phone_gyro(bool there) { phone_gyro_ = there; }  // a button to swap with
     void pad_pose_rest() { neck_ = hips_ = {}; }
     void pad_hotbar(int way);  // the next filled slot, either way
+    void pad_purr(bool on) { pad_purr_ = on; }
     bool wants_text() const {
         return active_ && (typing_ || labeler_->is_open() ||
                            (backpack_->is_open() && backpack_->tab() == Backpack::Letters && letters_->writing()));
@@ -534,9 +535,10 @@ private:
     void click_at(float x, float y, std::uint8_t button);
     void toggle_freecam();
     float pad_x_ = 0, pad_y_ = 0;  // a controllers left stick
-    bool pad_run_ = false;         // and it was tapped forward twice
+    bool pad_run_ = false;         // and it was tapped twice
     Vec3 neck_{}, hips_{};         // where its gyro has them
     bool gyro_hips_ = false, phone_gyro_ = false;
+    bool pad_purr_ = false;
     bool sprinting() const;  // the key, or the stick pushed to its rim
     void act(bool down);
     void pause_action(PauseMenu::Action action);

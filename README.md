@@ -30,13 +30,13 @@ basically webfishing but without godot. c++20, vulkan (with opengl for the older
 
 sticks walk and look. in menus and while reeling the left one is a mouse and the right one scrolls.
 
-push forward twice to sprint, like minecraft. on a skateboard the left stick steers and picks the trick. if your controller has a gyro (playstation, switch) you can tilt it to move your head, and click the left stick to swap to your hips and back, like littlebigplanet. turn it off with Gyro Look in the settings.
+push the left stick the same way twice to sprint, like minecraft. on a skateboard the left stick steers and picks the trick. if your controller has a gyro (playstation, switch) you can tilt it to move your head, and click the left stick to swap to your hips and back, like littlebigplanet. turn it off with Gyro Look in the settings.
 
 | button | walking | menus |
 |---|---|---|
 | A | jump | click |
 | B | sneak | back |
-| X | interact | right click |
+| X (square) | interact, hold it and meow to purr | right click |
 | Y | backpack | close backpack |
 | RT | cast | click |
 | LT | sprint | right click |

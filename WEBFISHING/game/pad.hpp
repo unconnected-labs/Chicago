@@ -57,6 +57,7 @@ private:
     int left_ = 0;  // buttons holding the left mouse button down
     float x_ = 0, y_ = 0, wide_ = 0, tall_ = 0, wheel_wait_ = 0;
     float tap_ = 0, rest_ = 0;  // time left for the second tap, how long the stick has rested
+    int way_ = 0;               // wich way the first one went
     bool posed_ = false;        // the pads gyro has moved them
     SDL_Sensor* phone_ = nullptr;  // the phones own gyroscope
     bool pushed_ = false, running_ = false;

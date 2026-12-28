@@ -60,7 +60,7 @@ bool Game::sprinting() const { return held("move_sprint") || pad_run_ || (touch_
 int Game::voice_kind() const {
     if (touch_ && touch_->sneaking()) return 2;
     if (touch_ && touch_->running()) return 1;
-    return held("move_sneak") ? 1 : held("move_walk") ? 2 : 0;
+    return held("move_sneak") ? 1 : held("move_walk") || pad_purr_ ? 2 : 0;
 }
 
 void Game::toggle_freecam() {
