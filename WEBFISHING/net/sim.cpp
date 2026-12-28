@@ -439,24 +439,17 @@ Moved step_move(const Level& level, Mover& m, const MoveInput& in) {
     return out;
 }
 
+// as the original: any flat floor under foot thats out of the water
 bool safe_ground(const Level& level, const Mover& m) {
     const Body& body = m.body;
-    if (!body.on_floor || level.water_at(body.position)) return false;
+    if (!body.on_floor || m.diving || level.water_at(body.position) || level.water_at(body.position + Vec3{0, 0.3f - kFeet, 0}))
+        return false;
     float over = 0;
     const Vec3 sole = body.position - Vec3{0, kFeet, 0};
     if (level.wade > 0 && level.water_surface(sole.x, sole.z, sole.y + 2.5f, over) && over > sole.y + 0.1f) return false;
-    float y = 0;
-    for (const auto& [dx, dz] : {std::pair{0.6f, 0.0f}, {-0.6f, 0.0f}, {0.0f, 0.6f}, {0.0f, -0.6f}})
-        if (!level.floor_below(body.position.x + dx, body.position.z + dz, body.position.y, y) ||
-            body.position.y - y >= 2)
-            return false;
-    // never ground under watter, nor a slope that leads back in
     float gx = 0, gz = 0;
-    level.slope(body.position - Vec3{0, kFeet, 0}, gx, gz);
-    if (m.diving || gx * gx + gz * gz >= 0.04f) return false;
-    for (const auto& [dx, dz] : {std::pair{0.0f, 0.0f}, {0.6f, 0.0f}, {-0.6f, 0.0f}, {0.0f, 0.6f}, {0.0f, -0.6f}})
-        if (level.water_at(body.position + Vec3{dx, 0.3f - kFeet, dz})) return false;
-    return true;
+    level.slope(sole, gx, gz);
+    return gx * gx + gz * gz < 0.04f;
 }
 
 bool drowned(const Level& level, const Mover& m) {
@@ -476,9 +469,6 @@ void place_mover(const Level& level, Mover& m, const std::string& spawn) {
 }
 
 void respawn_mover(Mover& m) {
-    // under again from the same place: that place is no good, so the way in
-    if (length(m.safe - m.drowned_at) < 0.5f) m.safe = m.entry;
-    m.drowned_at = m.safe;
     m.body = {m.safe, {}, false};
     m.walk = m.dive = m.launch = {};
     m.diving = false;

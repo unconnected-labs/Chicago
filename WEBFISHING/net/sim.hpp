@@ -52,7 +52,7 @@ struct Mover {
     int climb = 0;    // ticks spent going up a high slope
     std::uint64_t pads = 0;  // blue mushrooms being touched
     // somewhere to come back to after drowning, and the way in
-    Vec3 safe{}, entry{}, drowned_at{1e9f, 0, 0};
+    Vec3 safe{}, entry{};
 
     Variant pack() const;  // the moving parts, for a correction
     bool unpack(const Variant& data);
@@ -70,7 +70,7 @@ Moved step_move(const Level& level, Mover& m, const MoveInput& in);
 // what the island gets beyond its export: the ground a board goes by, from `assets`
 void prepare_island(Level& level, const std::filesystem::path& assets);
 bool rider_in(const Level& level, Vec3 at, int kind);  // a boost (1) or high jump (2) area
-// firm ground with ground all round and no water near: worth remembering
+// flat ground out of the water: worth remembering
 bool safe_ground(const Level& level, const Mover& m);
 bool drowned(const Level& level, const Mover& m);
 void place_mover(const Level& level, Mover& m, const std::string& spawn);  // at a spawn point

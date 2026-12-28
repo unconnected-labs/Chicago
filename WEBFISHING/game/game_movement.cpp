@@ -60,7 +60,7 @@ void Game::correct(const Variant& ack) {
         step_move(level_, truth, in);
         after = truth;
     }
-    truth.safe = mover_.safe, truth.entry = mover_.entry, truth.drowned_at = mover_.drowned_at;
+    truth.safe = mover_.safe, truth.entry = mover_.entry;
     const Vec3 was = body_.position;
     mover_ = truth;
     // the servers copy fell in and we didnt: thats a rollback, not a swim. no splash, no fade
